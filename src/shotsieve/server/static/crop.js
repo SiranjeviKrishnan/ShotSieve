@@ -397,8 +397,12 @@
     markChips();
   }
   function markChips() {
+    // The chip that is lit is the ratio actually shown: a portrait photo turns a 3:2 request into
+    // 2:3 (and Flip turns it back), so the chip follows the resolved orientation.
+    const fixed = /^\d+(\.\d+)?:\d+(\.\d+)?$/;
+    const lit = fixed.test(C.ratio) && fixed.test(C.resolved) && PRESETS.includes(C.resolved) ? C.resolved : C.ratio;
     document.querySelectorAll("#crop-ratios button").forEach((b) => {
-      const on = b.dataset.ratio === C.ratio || (C.resolved === "free" && b.dataset.ratio === "free" && C.source === "ai_adjusted");
+      const on = b.dataset.ratio === lit || (C.resolved === "free" && b.dataset.ratio === "free" && C.source === "ai_adjusted");
       b.setAttribute("aria-pressed", String(on));
     });
   }
@@ -855,6 +859,7 @@
       case "[": if (C.cands.length) setAlt(C.alt - 1); break;
       case "]": if (C.cands.length) setAlt(C.alt + 1); break;
       case "r": close(); break;
+      case "s": setMsg("Subject mode is not available while cropping: click a subject or drag a box to choose what to keep. Press R or Esc to leave crop mode."); break;
       default: break;
     }
   }, true);

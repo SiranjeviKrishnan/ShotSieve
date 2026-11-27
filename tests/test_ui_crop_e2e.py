@@ -296,3 +296,46 @@ def test_exif_rotated_jpegs_are_framed_in_the_displayed_orientation(browser, srv
         ui.check()
     finally:
         ctx.close()
+
+
+def _pressed(pg):
+    return pg.eval_on_selector_all('#crop-ratios button[aria-pressed="true"]', "els => els.map(e => e.dataset.ratio)")
+
+
+def test_ratio_chip_reflects_the_actual_orientation_on_a_portrait_photo(browser, srv):
+    """T25b note: on a portrait photo the default 3:2 chip was lit while the overlay was 2:3."""
+    ctx, ui = make_page(browser, srv, (1100, 720))
+    try:
+        open_crop(ui, "orient6_portrait_01.jpg")
+        pg = ui.page
+        assert pg.locator("#crop-box").get_attribute("data-ratio") == "2:3"
+        assert _pressed(pg) == ["2:3"]
+        pg.click('#crop-ratios button[data-ratio="3:2"]')  # a landscape request on a portrait photo
+        settle(ui)
+        assert pg.locator("#crop-box").get_attribute("data-ratio") == "2:3"
+        assert _pressed(pg) == ["2:3"]
+        pg.click("#crop-flip")  # the user flips it: now really 3:2
+        settle(ui)
+        assert pg.locator("#crop-box").get_attribute("data-ratio") == "3:2"
+        assert _pressed(pg) == ["3:2"]
+        pg.click('#crop-ratios button[data-ratio="free"]')
+        settle(ui)
+        assert _pressed(pg) == ["free"]
+        ui.check()
+    finally:
+        ctx.close()
+
+
+def test_s_in_crop_mode_explains_instead_of_doing_nothing(browser, srv):
+    """T25b note: S (subject mode) was silent in crop mode. Crop mode has its own subject
+    selection, so S says so and keeps the crop open."""
+    ctx, ui = make_page(browser, srv, (1100, 720))
+    try:
+        open_crop(ui, "group_03.jpg")
+        pg = ui.page
+        ui.key("s")
+        expect(pg.locator("#crop-msg")).to_contain_text("Subject mode", timeout=5000)
+        expect(pg.locator("#crop-ui")).to_be_visible()
+        ui.check()
+    finally:
+        ctx.close()
