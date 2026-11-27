@@ -208,7 +208,7 @@ from the decoded header; DNG from `DefaultCropSize` when present. Given the chos
   - **User crop present** (`HasCrop=True` and CropDigest absent/mismatched): skip `skipped_user_crop` (UI: "Lightroom crop kept";
     shown read-only as the image's crop, source `lightroom`).
   - **Catalog** (when an lrcat is known via T20): image has a crop in the catalog → `skipped_user_crop`; image has other develop settings
-    in the catalog but the sidecar does not carry them → `skipped_catalog` with "Lightroom holds edits for this photo; writing the
+    in the catalog but the sidecar does not carry them → `skipped_catalog` (also when the remembered catalog is no longer found: fail closed with the reason) with "Lightroom holds edits for this photo; writing the
     sidecar could replace them on 'Read Metadata'. Crop saved in ShotSieve only." (Catalog stays read-only, T20 rule.)
   - **New sidecar** (no file): `HasSettings="True"`, `ProcessVersion` via `_process_version()` (T15 rule), CROP_KEYS, provenance;
     plus the edit-profile carry set when a profile exists (prevents LR from treating the image as "custom settings = Adobe defaults"

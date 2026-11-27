@@ -773,6 +773,24 @@ def resolve_catalog(cache: Cache | None, catalog: str | None) -> str | None:
     return None
 
 
+def missing_remembered_catalog(cache: Cache | None, catalog: str | None) -> str | None:
+    """The remembered `lr_catalog` path when no explicit catalog is given and the remembered one
+    no longer validates (moved/renamed); else None. Lightroom may hold edits we cannot see, so a
+    write fails closed (`skipped_catalog`)."""
+    from shotsieve.io import lrcat
+
+    if catalog or cache is None:
+        return None
+    remembered = cache.get_meta("lr_catalog")
+    if not remembered:
+        return None
+    try:
+        lrcat.check_catalog_path(remembered)
+    except lrcat.CatalogError:
+        return str(remembered)
+    return None
+
+
 def write_xmp(
     folder: str | Path,
     image_id: int,
@@ -785,6 +803,7 @@ def write_xmp(
     write: str = "auto",
     embed_dir: str | Path | None = None,
     catalog: str | None = None,
+    catalog_missing: str | None = None,
 ) -> dict[str, Any]:
     """Write (or reset, `rect=None`) the crop into the master's XMP. Never raises for a normal
     skip: the result says what happened."""
@@ -798,6 +817,12 @@ def write_xmp(
             else "this format has no sidecar crop",
         }  # fmt: skip
     has, has_crop = False, False
+    if catalog_missing:
+        return {
+            "mode": "none", "status": "skipped_catalog", "path": None,
+            "reason": f"the remembered Lightroom catalog {catalog_missing} was not found; crop "
+            "kept in ShotSieve. Re-sync the catalog or pass --catalog to write.",
+        }  # fmt: skip
     if catalog:
         try:
             has, has_crop = _catalog_state(catalog).get(path, (False, False))
@@ -863,6 +888,7 @@ def _commit(
     embed_dir: str | Path | None = None,
     catalog: str | None = None,
 ) -> dict[str, Any]:
+    missing = missing_remembered_catalog(cache, catalog)
     catalog = resolve_catalog(cache, catalog)  # validate BEFORE a version is stored
     version = cache.crop_add(
         image_id, None if rect is None else list(rect.as_tuple()), ratio=ratio, source=source,
@@ -881,6 +907,7 @@ def _commit(
         write=write,
         embed_dir=embed_dir,
         catalog=catalog,
+        catalog_missing=missing,
     )
     cache.crop_set_write(image_id, version, out["mode"], out["status"])
     return {"version": version, "write": out}

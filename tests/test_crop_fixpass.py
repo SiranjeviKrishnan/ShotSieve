@@ -189,3 +189,44 @@ def test_crop_only_sidecar_is_not_a_colour_match_reference_or_training_edit(tmp_
     with pytest.raises(ValueError, match="written by ShotSieve"):
         match.reference_settings(raw)
     assert edit_dataset._xmp_entries(tmp_path) == []
+
+
+# ---- Review #13 n1 / n2 ---------------------------------------------------------------------
+
+
+def test_missing_remembered_catalog_fails_closed_for_accept_and_reset(tmp_path, gen_dir):
+    """n1: the remembered catalog moved: do not write (Lightroom may hold edits), say why."""
+    folder = tmp_path / "s"
+    folder.mkdir()
+    raw = patched_dng(gen_dir / "raw" / "pentax_kx.dng", folder / "e.pef", 1)
+    with Cache.for_folder(folder) as c:
+        c.set_meta("lr_catalog", str(tmp_path / "gone" / "My.lrcat"))
+        i = c.ids_for([str(raw)])[str(raw)]
+        info = pcrop._info(folder, c, i, str(raw), pcrop.Settings())
+        ratio = f"{info.fw // 2}:{info.fh}"
+        r = pcrop.accept(folder, c, i, str(raw), pcrop.Settings(), [0, 0, 0.5, 1], ratio)
+        assert r["write"]["status"] == "skipped_catalog"
+        assert "gone" in r["write"]["reason"] and "not found" in r["write"]["reason"]
+        assert c.crop_current(i)["write_status"] == "skipped_catalog"
+        assert not (folder / "e.xmp").exists()
+        r = pcrop.reset(folder, c, i, str(raw), pcrop.Settings())
+        assert r["write"]["status"] == "skipped_catalog"
+        # an explicit, valid catalog re-enables writes
+        cat = _fake_catalog(tmp_path)
+        r = pcrop.accept(folder, c, i, str(raw), pcrop.Settings(), [0, 0, 0.5, 1], ratio, catalog=str(cat))
+        assert r["write"]["status"] != "skipped_catalog" or "not found" not in r["write"]["reason"]
+
+
+def test_cli_crop_apply_with_missing_catalog_exits_2_once(shoot_dir, tmp_path, monkeypatch, capsys):
+    """n2: a bad --catalog is a bad argument (exit 2), checked before any image is processed."""
+    from shotsieve.cli import main
+
+    monkeypatch.setenv("SHOTSIEVE_DATA_DIR", str(tmp_path / "data"))
+    folder = tmp_path / "s"
+    folder.mkdir()
+    with Cache.for_folder(folder):
+        pass
+    for sub in (["apply", "--ratio", "4:5"], ["reset", "--all"]):
+        code = main(["crop", sub[0], str(folder), *sub[1:], "--catalog", str(tmp_path / "missing.lrcat")])
+        assert code == 2, sub
+        assert "catalog" in capsys.readouterr().err.lower()

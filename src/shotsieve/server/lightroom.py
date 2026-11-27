@@ -109,6 +109,7 @@ def prepare_xmp(
                 out = pcrop.write_xmp(
                     folder, iid, path, Rect.of(cur["rect"]), cur["version"], info, settings,
                     write="auto", catalog=pcrop.resolve_catalog(c, None),
+                    catalog_missing=pcrop.missing_remembered_catalog(c, None),
                 )  # fmt: skip
             except Exception as exc:  # noqa: BLE001 - one odd file must not stop the rest
                 log.warning("crop write for Lightroom failed for %s: %s", path, exc)

@@ -70,6 +70,11 @@ def cmd_crop(args: argparse.Namespace) -> int:
 
     settings: Settings = _settings(args)
     folder = Path(args.folder).expanduser().resolve()
+    if getattr(args, "catalog", None):  # a bad argument is exit 2, checked once, before any work
+        try:
+            pcrop.resolve_catalog(None, args.catalog)
+        except pcrop.CropError as exc:
+            return _err(str(exc))
     if not cache_path(folder).exists():
         return _err("this folder has not been culled yet", 3)
     action = args.crop_cmd
