@@ -19,10 +19,14 @@ import numpy as np
 
 from shotsieve.pipeline.crop_geom import Ratio, Rect, snap_rect
 
-CROP_WEIGHTS: dict[str, float] = {
+_RAW_WEIGHTS: dict[str, float] = {
     "thirds": 0.24, "head": 0.12, "lead": 0.06, "cut": 0.12, "strangers": 0.12,
-    "clear": 0.08, "sal": 0.12, "size": 0.10, "horizon": 0.04,
+    "clear": 0.08, "sal": 0.12, "size": 0.10, "horizon": 0.04, "halo": 0.06,
 }  # fmt: skip
+# `halo` (Review #13 B1', soft twin of `subject_may_be_cut`) was added at 0.06 and all weights
+# renormalised to sum to 1; not tuned (one value, tried once on train).
+_W_SUM = sum(_RAW_WEIGHTS.values())
+CROP_WEIGHTS: dict[str, float] = {k: v / _W_SUM for k, v in _RAW_WEIGHTS.items()}
 SAME_WEIGHT = 0.15
 N_WIDTHS = 24
 N_POS = 25
@@ -261,12 +265,14 @@ class Scene:
             and s.h * self.fh > 1.4 * s.w * self.fw
         ]  # fmt: skip
         self.halos: list[tuple[np.ndarray, int]] = []
+        self._halo_sums: list[tuple[np.ndarray, np.ndarray]] = []
         from shotsieve.models.patch_features import unpack_mask
 
         for s in self.selected:
             if s.halo is not None and not (s.kind == "person" and s.select_mode == "face"):
                 m = unpack_mask(s.halo)
                 self.halos.append((m, int(m.sum())))
+                self._halo_sums.append((_prefix(m), _prefix(_dilate(m))))
         self.lead = None
         if len(self.selected) == 1 and self.selected[0].kind == "face":
             self.lead = self.selected[0]
@@ -299,16 +305,20 @@ class Scene:
         return tot
 
     def halo_cut(self, x0: float, y0: float, x1: float, y1: float) -> bool:
-        """A crop edge passes through a selected subject's grown region (the patches that look like
-        the subject): some of them lie outside the crop while others lie inside."""
+        """A crop edge passes through, or lies within ONE patch of, a selected subject's grown
+        region (the patches that look like the subject). The halo is known to +-1/2 patch and a
+        thin extremity (paw, tail, pole) can sit below token resolution, so the halo is dilated by
+        one patch (Review #13 B1'): some of those patches lie outside the crop while others lie
+        inside. The frame edge is never a cut (the dilation is clipped to the frame)."""
         for m, n in self.halos:
             gh, gw = m.shape
             ys = (np.arange(gh) + 0.5) / gh
             xs = (np.arange(gw) + 0.5) / gw
             inside = ((ys >= y0) & (ys <= y1))[:, None] & ((xs >= x0) & (xs <= x1))[None, :]
-            n_in = int((m & inside).sum())
-            n_out = n - n_in
-            if n_in > 0 and n_out >= max(HALO_MIN_OUT, HALO_MIN_FRAC * n):
+            if not (m & inside).any():
+                continue
+            e = _dilate(m)
+            if int((e & ~inside).sum()) >= max(HALO_MIN_OUT, HALO_MIN_FRAC * n):
                 return True
         return False
 
@@ -399,6 +409,21 @@ class Scene:
             strip += np.where(y1 < 1 - eps, self.sat.mass(x0, y1 - sy, x1, y1), 0.0)
             ratio = np.clip(strip / np.maximum(inside, 1e-12), 0.0, 1.0)
             t["sal"] = np.clip(frac * (1.0 - ratio), 0.0, 1.0)
+        # halo clearance (soft twin of `subject_may_be_cut`): 1 when no crop edge is within one
+        # patch of a selected subject's halo (or the crop holds none of it)
+        hc = one.copy()
+        for (m, _n), (pm, pe) in zip(self.halos, self._halo_sums, strict=True):
+            gh, gw = m.shape
+            j0 = np.clip(np.ceil(x0 * gw - 0.5 - 1e-9), 0, gw).astype(int)
+            j1 = np.clip(np.floor(x1 * gw - 0.5 + 1e-9) + 1, 0, gw).astype(int)
+            i0 = np.clip(np.ceil(y0 * gh - 0.5 - 1e-9), 0, gh).astype(int)
+            i1 = np.clip(np.floor(y1 * gh - 0.5 + 1e-9) + 1, 0, gh).astype(int)
+            j1, i1 = np.maximum(j1, j0), np.maximum(i1, i0)
+            n_in = _box_sum(pm, i0, i1, j0, j1)
+            e_in = _box_sum(pe, i0, i1, j0, j1)
+            clean = (n_in == 0) | (e_in == pe[-1, -1])
+            hc = np.minimum(hc, np.where(clean, 1.0, 0.0))
+        t["halo"] = hc
         t["size"] = np.sqrt(w * h)
         # horizon
         if self.horizon is None:
@@ -422,6 +447,27 @@ class Scene:
         for k, v in wts.items():
             out += v * t[k]
         return out
+
+
+def _dilate(m: np.ndarray) -> np.ndarray:
+    """The mask grown by one patch (8-neighbourhood), clipped to the frame."""
+    d = m.copy()
+    d[1:] |= m[:-1]
+    d[:-1] |= m[1:]
+    e = d.copy()
+    e[:, 1:] |= d[:, :-1]
+    e[:, :-1] |= d[:, 1:]
+    return e
+
+
+def _prefix(m: np.ndarray) -> np.ndarray:
+    p = np.zeros((m.shape[0] + 1, m.shape[1] + 1), dtype=np.int64)
+    p[1:, 1:] = m.astype(np.int64).cumsum(0).cumsum(1)
+    return p
+
+
+def _box_sum(p: np.ndarray, i0, i1, j0, j1) -> np.ndarray:
+    return p[i1, j1] - p[i0, j1] - p[i1, j0] + p[i0, j0]
 
 
 def _line_score(u: np.ndarray, lines) -> np.ndarray:

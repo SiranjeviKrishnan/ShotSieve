@@ -124,3 +124,29 @@ def test_a_big_object_up_to_the_fitted_area_still_gives_a_region():
     t = _tokens([(a, (6, 5, 20, 15))])  # 14 x 10 = 25 %: below the fitted 35 % limit
     box, how = pf.point_region(t, np.zeros((GH, GW), np.float32), 13 / GW, 10 / GH)
     assert how == "region" and _area(box) < pf.PT_MAX_AREA + 0.02
+
+
+def test_edge_within_one_patch_of_the_halo_is_flagged_review13_b1prime():
+    """A sub-patch extremity (paw, tail, pole) lies beyond the last halo patch centre: a crop edge
+    right after it passes no halo patch centre, yet cuts the subject. Flag within 1 patch."""
+    sc, _ = _scene_with_halo((8, 6, 14, 12))
+    right = 14 / GW  # right edge of the last halo patch column
+    assert sc.halo_cut(0.0, 0.0, right + 0.002, 1.0)  # edge 0.002 past the halo: may cut a paw
+    assert sc.halo_cut(0.0, 0.0, 1.0, 12 / GH + 0.002) is True  # same vertically (bottom edge)
+    assert sc.halo_cut(0.2, 6 / GH - 0.002, 1.0, 1.0)  # left/top
+    assert not sc.halo_cut(0.0, 0.0, right + 1.6 / GW, 1.0)  # clear by more than a patch
+    assert not sc.halo_cut(0.0, 0.0, 1.0, 1.0)  # the frame edge is not a cut
+    assert not sc.halo_cut(0.0, 0.0, 0.2, 0.2)  # misses the halo entirely
+
+
+def test_halo_clearance_is_a_soft_term_that_prefers_air_around_the_subject():
+    sc, _ = _scene_with_halo((8, 6, 14, 12))
+    x0 = np.array([0.0, 0.0])
+    y0 = np.array([0.0, 0.0])
+    x1 = np.array([14 / GW + 0.002, 14 / GW + 1.6 / GW])  # edge hugging the halo / clear of it
+    y1 = np.array([1.0, 1.0])
+    t = sc.terms(x0, y0, x1, y1)["halo"]
+    assert list(t) == [0.0, 1.0]
+    assert abs(sum(cs.CROP_WEIGHTS.values()) - 1.0) < 1e-9 and cs.CROP_WEIGHTS["halo"] > 0
+    # feasibility is unchanged: a flag/soft term, never a hard constraint
+    assert sc.feasible_mask(x0, y0, x1, y1).all()
