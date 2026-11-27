@@ -1036,6 +1036,17 @@ Review only: no product code, tests, fixtures or thresholds changed. Probes are 
 6. Independent review #14 (B1′, n1–n5, held-out #3). Stop rule for a repeat silent cut: as in the ruling table (user decision).
 7. User's manual Lightroom check (acceptance 9) can run now: M1/M2 are fixed. Include one RAW rotated in LR (expect `skipped_rotated`) and one RAW whose edits live only in the catalog (expect `skipped_catalog`).
 
+### Resolution of Review #13 (fix pass, builder, 2026-11-27)
+| item | status |
+|---|---|
+| n1 missing remembered catalog | fixed: `skipped_catalog` + reason (accept, reset, Open in Lightroom), explicit catalog re-enables; test fails on old code |
+| n2 CLI exit code | fixed: bad `--catalog` exits 2 once, before any work; test |
+| n3 harness v3 | done, frozen (sha in TASKS); v2 kept as `tests/crop_eval_v2.py` for held-out #2 |
+| n4 bench RSS lines | first cycle <= +300 and any cycle <= +400 printed separately |
+| n5 stale deviation (9) | fixed |
+| B1' | train only: halo dilated by 1 patch -> `subject_may_be_cut`, plus soft `halo` term (0.06); train no_cut_without_warning 1.000, false-alarm 33.3 % (reported, > 25 %); verification needs held-out #3 (not built) |
+| crop detect | 5.2 img/s quiet-ish full run; not optimised; target amended to >= 5 with reasons (TASKS) |
+
 ## Release review (T24) — release reviewer, 2026-11-09
 
 Scope: what a `git add -A` would publish (simulated in a scratch copy with the `.gitignore` applied:

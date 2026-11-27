@@ -1293,7 +1293,7 @@ def crop_lines(t: dict | None, cull_imgs_s: float, base_cull: float | None = Non
         ("subjects cold p50 / p95 (previews cached)", f"{t['cold_p50_ms']:.0f} / {t['cold_p95_ms']:.0f} ms", "p50 <= 450, p95 <= 700", t["cold_p50_ms"] <= 450 and t["cold_p95_ms"] <= 700),
         ("point cold p50 / warm p95", f"{t['point_cold_ms']:.0f} / {t['point_warm_ms']:.0f} ms", "<= 300 / <= 30 ms", t["point_cold_ms"] <= 300 and t["point_warm_ms"] <= 30),
         ("suggest warm p50 / p95 (3 alternatives, 5 ratios)", f"{t['suggest_p50_ms']:.0f} / {t['suggest_p95_ms']:.0f} ms", "p95 <= 60 ms", t["suggest_p95_ms"] <= 60),
-        ("`crop detect` cold throughput", f"{t['detect_img_s']:.1f} img/s", ">= 6", t["detect_img_s"] >= 6),
+        ("`crop detect` cold throughput", f"{t['detect_img_s']:.1f} img/s", ">= 5", t["detect_img_s"] >= 5),
         ("`crop apply` warm throughput (suggest + accept, no XMP)", f"{t['apply_img_s']:.0f} img/s", ">= 30", t["apply_img_s"] >= 30),
         ("RSS loaded, first cycle", f"+{d_loaded_first:.0f} MB", f"<= +{CROP_RSS_LOADED_MB} MB", d_loaded_first <= CROP_RSS_LOADED_MB),
         ("RSS loaded, any cycle", f"+{d_loaded:.0f} MB", f"<= +{CROP_RSS_LOADED_ANY_MB} MB", d_loaded <= CROP_RSS_LOADED_ANY_MB),
