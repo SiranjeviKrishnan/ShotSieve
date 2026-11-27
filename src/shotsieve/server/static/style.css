@@ -462,13 +462,17 @@ html.native .browser-only { display: none !important; }
 .dn-spin[hidden] { display: none; }
 .dn-wrap { position: relative; display: inline-block; }
 .dn-more { padding: 2px 6px; }
-.dn-menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 20; min-width: 190px; background: var(--panel); border: 1px solid var(--line);
+.dn-menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 20; min-width: 240px; background: var(--panel); border: 1px solid var(--line);
   border-radius: 8px; padding: 4px; display: flex; flex-direction: column; gap: 2px; box-shadow: 0 6px 20px rgba(0,0,0,.45); }
 .dn-menu[hidden] { display: none; }
 .dn-menu button { text-align: left; border-color: transparent; box-shadow: none; background: transparent; white-space: nowrap; }
 .dn-menu button:hover { background: var(--panel2); }
 .dn-menu button[aria-checked="true"]::before { content: "\2713"; margin-right: 6px; }
 .dn-menu button[aria-checked="false"]::before { content: ""; display: inline-block; width: 0.9em; margin-right: 6px; }
+.dn-slider { display: grid; grid-template-columns: 54px 1fr 28px; align-items: center; gap: 6px; padding: 4px 8px; font-size: 12px; color: var(--muted); }
+.dn-slider input { width: 100%; margin: 0; }
+.dn-slider output { text-align: right; font-variant-numeric: tabular-nums; }
+.dn-reset { font-size: 12px; }
 .dn-info { padding: 4px 8px; color: var(--muted); font-size: 12px; max-width: 260px; white-space: normal; }
 .dn-info .dn-get { margin-top: 4px; }
 .zview > img.dn-region { inset: auto; width: auto; height: auto; object-fit: fill; transform: none; z-index: 1; pointer-events: none; image-rendering: auto; }

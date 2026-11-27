@@ -1,0 +1,147 @@
+{
+ "tag": "before",
+ "synthetic": {
+  "sigma": 4.57,
+  "stage_post": {
+   "gap_share": 0.299,
+   "rms_err": 0.522
+  },
+  "off": {
+   "mtf50": 0.173,
+   "tex_mtf": [
+    0.988,
+    0.937,
+    0.846,
+    1.368
+   ],
+   "nps": {
+    "std": 4.278,
+    "hf_lf": 0.216
+   },
+   "post": {
+    "codes_used": 0.925,
+    "mean_flat_run": 1.574
+   },
+   "acutance": 1.0,
+   "chroma_corr": 0.924
+  },
+  "old_low": {
+   "mtf50": 0.168,
+   "tex_mtf": [
+    0.989,
+    0.931,
+    0.719,
+    0.867
+   ],
+   "nps": {
+    "std": 2.72,
+    "hf_lf": 0.188
+   },
+   "post": {
+    "codes_used": 0.951,
+    "mean_flat_run": 2.518
+   },
+   "acutance": 0.809,
+   "chroma_corr": 0.956
+  },
+  "old_medium": {
+   "mtf50": 0.166,
+   "tex_mtf": [
+    0.99,
+    0.928,
+    0.65,
+    0.593
+   ],
+   "nps": {
+    "std": 1.832,
+    "hf_lf": 0.158
+   },
+   "post": {
+    "codes_used": 1.0,
+    "mean_flat_run": 3.344
+   },
+   "acutance": 0.708,
+   "chroma_corr": 0.951
+  },
+  "old_high": {
+   "mtf50": 0.165,
+   "tex_mtf": [
+    0.99,
+    0.926,
+    0.606,
+    0.432
+   ],
+   "nps": {
+    "std": 1.296,
+    "hf_lf": 0.12
+   },
+   "post": {
+    "codes_used": 1.0,
+    "mean_flat_run": 3.788
+   },
+   "acutance": 0.649,
+   "chroma_corr": 0.951
+  },
+  "model_full": {
+   "mtf50": 0.161,
+   "tex_mtf": [
+    0.991,
+    0.924,
+    0.555,
+    0.322
+   ],
+   "nps": {
+    "std": 0.787,
+    "hf_lf": 0.02
+   },
+   "post": {
+    "codes_used": 1.0,
+    "mean_flat_run": 3.072
+   },
+   "acutance": 0.583,
+   "chroma_corr": 0.951
+  }
+ },
+ "real": {
+  "panasonic_lx1.dng": {
+   "iso": 100,
+   "sigma": 1.62,
+   "render_s": 0.51,
+   "off_base": {
+    "acutance_vs_off": 1.0,
+    "flat_std": 6.511,
+    "hist_gap_share": 0.0
+   },
+   "old_medium": {
+    "acutance_vs_off": 0.879,
+    "flat_std": 6.429,
+    "hist_gap_share": 0.0
+   },
+   "old_high": {
+    "acutance_vs_off": 0.849,
+    "flat_std": 6.413,
+    "hist_gap_share": 0.0
+   }
+  },
+  "pentax_kx.dng": {
+   "iso": 2000,
+   "sigma": 3.95,
+   "render_s": 0.62,
+   "off_base": {
+    "acutance_vs_off": 1.0,
+    "flat_std": 6.349,
+    "hist_gap_share": 0.0
+   },
+   "old_medium": {
+    "acutance_vs_off": 0.567,
+    "flat_std": 5.217,
+    "hist_gap_share": 0.0
+   },
+   "old_high": {
+    "acutance_vs_off": 0.469,
+    "flat_std": 5.007,
+    "hist_gap_share": 0.0
+   }
+  }
+ }
+}

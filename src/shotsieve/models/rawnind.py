@@ -21,8 +21,8 @@ Pipeline (every part of the engine is in this file; the server only asks for pix
 3. The linear RGB goes through the fitted matrix, the BT.709 curve libraw uses and a per-channel
    tone curve matched to the picture the viewer shows without denoising (the same `match_tone` that
    `finish_demosaic` uses), so the denoised view has the colours and brightness of the normal view.
-4. The server blends that render with the normal view (luma level-scaled, chroma full) exactly like
-   NAFNet (`models.denoise.blend_luma_chroma`).
+4. The server blends that render into our own demosaic of the same raw with `models.look` (Amount,
+   Detail, colour share, light sharpening), like NAFNet.
 
 CoreML (all units, 0.06 s/MP) runs the tiles; every tile is checked for NaN/Inf and an implausible
 range (the network's activations reach ~6.5e4, near fp16's limit) and one bad tile moves the whole

@@ -5,6 +5,7 @@ full-resolution image), the remembered strength and persistence across frames wi
 
 from __future__ import annotations
 
+import json
 import shutil
 
 import cv2
@@ -92,6 +93,14 @@ def src(ui, sel="#big"):
     return ui.page.get_attribute(sel, "src")
 
 
+def set_slider(ui, key, value):
+    ui.page.evaluate(
+        "([k, v]) => { const i = document.querySelector('#lz-denoise .dn-menu input[data-key=' + k + ']');"
+        " i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); }",
+        [key, value],
+    )
+
+
 def wait_src(ui, part, sel="#big", timeout=90000):
     ui.page.wait_for_function(f"document.querySelector('{sel}').src.includes({part!r})", timeout=timeout)
 
@@ -106,7 +115,7 @@ def test_d_toggles_the_badge_and_swaps_the_picture(ui):
     wait_src(ui, "/api/denoise/")
     assert ui.page.inner_text("#lz-denoise .dn-badge") in ("AI", "Basic")
     assert ui.page.get_attribute("#lz-denoise .dn-btn", "aria-pressed") == "true"
-    assert "level=medium" in src(ui)
+    assert "amount=50" in src(ui) and "detail=35" in src(ui)
     ui.key("d")
     wait_state(ui, "off")
     wait_src(ui, "/api/preview/")
@@ -168,13 +177,13 @@ def test_changing_the_strength_never_flashes_the_noisy_original(ui):
         new MutationObserver(() => window.__srcs.push(i.getAttribute('src'))).observe(i, { attributes: true, attributeFilter: ['src'] }); }""")
     ui.page.click("#lz-denoise .dn-more")
     ui.page.wait_for_selector("#lz-denoise .dn-menu:not([hidden])")
-    ui.page.click("#lz-denoise .dn-menu [data-level=high]")
-    wait_src(ui, "level=high")
+    set_slider(ui, "amount", 80)
+    wait_src(ui, "amount=80")
     wait_state(ui, "ai|basic")
     seen = ui.page.evaluate("window.__srcs")
     assert seen and all("/api/denoise/" in u for u in seen), seen  # the previous denoised picture stayed until the new one swapped in
     assert ui.page.evaluate("document.getElementById('big').naturalWidth") > 0
-    ui.page.evaluate("localStorage.removeItem('shotsieve.denoiseLevel')")
+    ui.page.evaluate("localStorage.removeItem('shotsieve.denoiseLook')")
 
 
 def test_changing_the_strength_zoomed_keeps_the_denoised_picture(ui):
@@ -185,12 +194,12 @@ def test_changing_the_strength_zoomed_keeps_the_denoised_picture(ui):
     ui.page.wait_for_selector("#lz-view img.dn-region.shown:not([hidden])", timeout=90000)
     ui.page.click("#lz-denoise .dn-more")
     ui.page.wait_for_selector("#lz-denoise .dn-menu:not([hidden])")
-    ui.page.click("#lz-denoise .dn-menu [data-level=low]")
+    set_slider(ui, "amount", 30)
+    ui.page.wait_for_function("document.querySelector('#lz-denoise').dataset.amount === '30'")
     assert "/api/denoise/" in src(ui)  # still a denoised picture right after the click
     assert ui.page.is_visible("#lz-view img.dn-region")  # and the old overlay stays until the new one is ready
-    ui.page.wait_for_function("document.querySelector('#lz-denoise').dataset.level === 'low'")
     wait_state(ui, "ai|basic", timeout=120000)
-    ui.page.evaluate("localStorage.removeItem('shotsieve.denoiseLevel')")
+    ui.page.evaluate("localStorage.removeItem('shotsieve.denoiseLook')")
 
 
 def test_opening_the_loupe_warms_the_model(browser, srv):
@@ -242,21 +251,36 @@ def test_denoise_follows_frames(ui):
     assert ui.page.get_attribute("#lz-denoise", "data-on") == "1"
 
 
-def test_strength_menu_is_remembered(ui):
+def test_amount_and_detail_sliders_are_remembered_and_reset(ui):
     open_loupe(ui)
     ui.page.click("#lz-denoise .dn-more")
     ui.page.wait_for_selector("#lz-denoise .dn-menu:not([hidden])")
-    assert ui.page.get_attribute("#lz-denoise .dn-menu [data-level=medium]", "aria-checked") == "true"
-    ui.page.click("#lz-denoise .dn-menu [data-level=high]")
-    assert ui.page.evaluate("localStorage.getItem('shotsieve.denoiseLevel')") == "high"
+    assert ui.page.input_value("#lz-denoise .dn-menu input[data-key=amount]") == "50"
+    assert ui.page.input_value("#lz-denoise .dn-menu input[data-key=detail]") == "35"
+    set_slider(ui, "amount", 80)
+    set_slider(ui, "detail", 10)
+    ui.page.wait_for_function("document.querySelector('#lz-denoise').dataset.detail === '10'")
+    assert json.loads(ui.page.evaluate("localStorage.getItem('shotsieve.denoiseLook')")) == {"amount": 80, "detail": 10}
     ui.key("d")
     wait_src(ui, "/api/denoise/")
-    assert "level=high" in src(ui)
+    assert "amount=80" in src(ui) and "detail=10" in src(ui)
     ui.page.reload()
     ui.page.wait_for_selector(".cell")
     open_loupe(ui)
     ui.page.click("#lz-denoise .dn-more")
-    assert ui.page.get_attribute("#lz-denoise .dn-menu [data-level=high]", "aria-checked") == "true"
+    assert ui.page.input_value("#lz-denoise .dn-menu input[data-key=amount]") == "80"
+    ui.page.click("#lz-denoise .dn-menu .dn-reset")
+    ui.page.wait_for_function("document.querySelector('#lz-denoise').dataset.amount === '50'")
+    ui.page.evaluate("localStorage.removeItem('shotsieve.denoiseLook')")
+
+
+def test_an_old_saved_level_becomes_an_amount(ui):
+    ui.page.evaluate("localStorage.removeItem('shotsieve.denoiseLook'); localStorage.setItem('shotsieve.denoiseLevel', 'high')")
+    ui.page.reload()
+    ui.page.wait_for_selector(".cell")
+    open_loupe(ui)
+    ui.page.click("#lz-denoise .dn-more")
+    assert ui.page.input_value("#lz-denoise .dn-menu input[data-key=amount]") == "75"
     ui.page.evaluate("localStorage.removeItem('shotsieve.denoiseLevel')")
 
 

@@ -1,0 +1,280 @@
+{
+ "tag": "after",
+ "synthetic": {
+  "sigma": 4.57,
+  "stage_post": {
+   "gap_share": 0.0,
+   "rms_err": 0.458
+  },
+  "off": {
+   "mtf50": 0.173,
+   "tex_mtf": [
+    0.988,
+    0.937,
+    0.845,
+    1.362
+   ],
+   "nps": {
+    "std": 4.286,
+    "hf_lf": 0.217
+   },
+   "post": {
+    "codes_used": 0.9,
+    "mean_flat_run": 1.541
+   },
+   "acutance": 1.0,
+   "chroma_corr": 0.924
+  },
+  "old_low": {
+   "mtf50": 0.168,
+   "tex_mtf": [
+    0.989,
+    0.932,
+    0.719,
+    0.866
+   ],
+   "nps": {
+    "std": 2.729,
+    "hf_lf": 0.192
+   },
+   "post": {
+    "codes_used": 0.951,
+    "mean_flat_run": 2.61
+   },
+   "acutance": 0.81,
+   "chroma_corr": 0.956
+  },
+  "old_medium": {
+   "mtf50": 0.166,
+   "tex_mtf": [
+    0.99,
+    0.928,
+    0.649,
+    0.593
+   ],
+   "nps": {
+    "std": 1.843,
+    "hf_lf": 0.163
+   },
+   "post": {
+    "codes_used": 1.0,
+    "mean_flat_run": 3.452
+   },
+   "acutance": 0.709,
+   "chroma_corr": 0.951
+  },
+  "old_high": {
+   "mtf50": 0.165,
+   "tex_mtf": [
+    0.99,
+    0.927,
+    0.607,
+    0.435
+   ],
+   "nps": {
+    "std": 1.309,
+    "hf_lf": 0.128
+   },
+   "post": {
+    "codes_used": 1.0,
+    "mean_flat_run": 3.508
+   },
+   "acutance": 0.65,
+   "chroma_corr": 0.951
+  },
+  "model_full": {
+   "mtf50": 0.16,
+   "tex_mtf": [
+    0.991,
+    0.924,
+    0.555,
+    0.324
+   ],
+   "nps": {
+    "std": 0.806,
+    "hf_lf": 0.041
+   },
+   "post": {
+    "codes_used": 1.0,
+    "mean_flat_run": 3.302
+   },
+   "acutance": 0.587,
+   "chroma_corr": 0.951
+  },
+  "new_a30_d35": {
+   "mtf50": 0.173,
+   "tex_mtf": [
+    0.994,
+    0.954,
+    0.804,
+    1.136
+   ],
+   "nps": {
+    "std": 3.344,
+    "hf_lf": 0.304
+   },
+   "post": {
+    "codes_used": 0.934,
+    "mean_flat_run": 2.063
+   },
+   "acutance": 0.89,
+   "chroma_corr": 0.958
+  },
+  "new_a50_d35": {
+   "mtf50": 0.174,
+   "tex_mtf": [
+    0.997,
+    0.964,
+    0.783,
+    1.004
+   ],
+   "nps": {
+    "std": 2.823,
+    "hf_lf": 0.372
+   },
+   "post": {
+    "codes_used": 0.938,
+    "mean_flat_run": 2.642
+   },
+   "acutance": 0.832,
+   "chroma_corr": 0.959
+  },
+  "new_a75_d35": {
+   "mtf50": 0.179,
+   "tex_mtf": [
+    1.001,
+    0.976,
+    0.759,
+    0.841
+   ],
+   "nps": {
+    "std": 2.208,
+    "hf_lf": 0.502
+   },
+   "post": {
+    "codes_used": 0.975,
+    "mean_flat_run": 2.912
+   },
+   "acutance": 0.767,
+   "chroma_corr": 0.955
+  },
+  "new_a100_d35": {
+   "mtf50": 0.179,
+   "tex_mtf": [
+    1.006,
+    0.989,
+    0.737,
+    0.687
+   ],
+   "nps": {
+    "std": 1.642,
+    "hf_lf": 0.687
+   },
+   "post": {
+    "codes_used": 0.971,
+    "mean_flat_run": 3.336
+   },
+   "acutance": 0.708,
+   "chroma_corr": 0.955
+  },
+  "new_a100_d0": {
+   "mtf50": 0.173,
+   "tex_mtf": [
+    1.005,
+    0.985,
+    0.653,
+    0.441
+   ],
+   "nps": {
+    "std": 0.844,
+    "hf_lf": 0.052
+   },
+   "post": {
+    "codes_used": 1.0,
+    "mean_flat_run": 3.435
+   },
+   "acutance": 0.609,
+   "chroma_corr": 0.955
+  },
+  "new_a50_d0": {
+   "mtf50": 0.173,
+   "tex_mtf": [
+    0.997,
+    0.961,
+    0.722,
+    0.713
+   ],
+   "nps": {
+    "std": 2.047,
+    "hf_lf": 0.19
+   },
+   "post": {
+    "codes_used": 0.949,
+    "mean_flat_run": 2.891
+   },
+   "acutance": 0.74,
+   "chroma_corr": 0.959
+  },
+  "new_a50_d70": {
+   "mtf50": 0.181,
+   "tex_mtf": [
+    0.997,
+    0.967,
+    0.847,
+    1.316
+   ],
+   "nps": {
+    "std": 3.658,
+    "hf_lf": 0.591
+   },
+   "post": {
+    "codes_used": 0.947,
+    "mean_flat_run": 2.218
+   },
+   "acutance": 0.936,
+   "chroma_corr": 0.96
+  }
+ },
+ "real": {
+  "panasonic_lx1.dng": {
+   "iso": 100,
+   "sigma": 1.62,
+   "render_s": 0.53,
+   "off_base": {
+    "acutance_vs_off": 1.0,
+    "flat_std": 6.5,
+    "hist_gap_share": 0.0
+   },
+   "new_a50_d35": {
+    "acutance_vs_off": 0.98,
+    "flat_std": 6.489,
+    "hist_gap_share": 0.0
+   },
+   "new_a100_d35": {
+    "acutance_vs_off": 0.967,
+    "flat_std": 6.486,
+    "hist_gap_share": 0.0
+   }
+  },
+  "pentax_kx.dng": {
+   "iso": 2000,
+   "sigma": 3.95,
+   "render_s": 0.63,
+   "off_base": {
+    "acutance_vs_off": 1.0,
+    "flat_std": 6.373,
+    "hist_gap_share": 0.0
+   },
+   "new_a50_d35": {
+    "acutance_vs_off": 0.728,
+    "flat_std": 5.543,
+    "hist_gap_share": 0.0
+   },
+   "new_a100_d35": {
+    "acutance_vs_off": 0.5,
+    "flat_std": 4.947,
+    "hist_gap_share": 0.0
+   }
+  }
+ }
+}

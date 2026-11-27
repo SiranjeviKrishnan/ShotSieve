@@ -11,12 +11,11 @@ under `<shoot>/.shotsieve/denoise/`.
   rows of float32 accumulators.
 * **Basic** (no model, or CoreML/ORT failing): `cv2.fastNlMeansDenoisingColored` per tile with a
   strength scaled to the noise estimated from the image (and its ISO).
-* Strength Low / Medium / High: AI blends the model output with the input (residual scaling),
-  scaled by the estimated noise so a clean image is barely touched; Basic scales NLM's `h`. The
-  blend is split into luma and chroma (v2): the level and the noise scale the LUMA residual (that is
-  where "plastic" comes from), the chroma residual is taken (almost) fully, because colour mottling
-  is what a half-strength blend leaves behind. The noise level is one number per photo, measured on
-  the full-resolution pixels (multi-scale, ISO-bounded) and used by Fit, region and full alike.
+* Strength (T27): the engines return the fully denoised picture; `models.look` mixes it into the
+  normal picture (Amount, Detail, a separate colour share, light luma sharpening afterwards). The
+  old Low / Medium / High are amounts 30 / 50 / 75. The noise level is one number per photo,
+  measured on the full-resolution pixels (multi-scale, ISO-bounded) and used by Fit, region and
+  full alike; a clean photo is left almost alone.
 """
 
 from __future__ import annotations

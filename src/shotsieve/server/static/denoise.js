@@ -15,8 +15,7 @@
 
 (function () {
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-  const LABEL = { low: "Low", medium: "Medium", high: "High" };
-  const CENTRE_PX = 1.5e6;     // the first region: a window of this many pixels around the view centre
+    const CENTRE_PX = 1.5e6;     // the first region: a window of this many pixels around the view centre
   const REGION_DELAY = 220;    // ms of calm before a region is requested
   let status = null;           // /api/denoise/status
   const engines = new Map();   // "folder|id" -> "rawnind" | "ai" | "basic": the engine the server picked for that image
@@ -136,7 +135,7 @@
       if ((stale || !covers(box, c)) && c !== w) { if (!(await fetchBox(c, mine)) || seq !== mine) return; }
       if (seq === mine) await fetchBox(w, mine);
     }
-    const ZL = () => ShotZoom.denoiseLevel();
+    const ZL = () => ShotZoom.denoiseLook();
     v.onRender(() => {
       place();
       clearTimeout(timer);
@@ -163,7 +162,7 @@
     host.innerHTML =
       '<button type="button" class="dn-btn" aria-pressed="false" title="Denoise for viewing (D). Shift+D: only the side under the pointer. Your files are never changed.">' +
       '<span class="dn-text">Denoise</span><i class="dn-badge">Off</i><i class="dn-spin" hidden></i><kbd>D</kbd></button>' +
-      '<span class="dn-wrap"><button type="button" class="dn-more" aria-haspopup="menu" aria-expanded="false" title="Denoise strength" aria-label="Denoise strength">▾</button>' +
+      '<span class="dn-wrap"><button type="button" class="dn-more" aria-haspopup="menu" aria-expanded="false" title="Denoise amount and detail" aria-label="Denoise amount and detail">▾</button>' +
       '<div class="dn-menu" role="menu" hidden></div></span>';
     const q = (s) => host.querySelector(s);
     const btn = q(".dn-btn"), badge = q(".dn-badge"), spin = q(".dn-spin"), more = q(".dn-more"), menu = q(".dn-menu");
@@ -187,7 +186,8 @@
       host.dataset.engine = on ? be : "";
       host.dataset.on = on ? "1" : "0";
       host.dataset.sides = views().map((v) => (v.dn.on ? "1" : "0")).join("");
-      host.dataset.level = ShotZoom.denoiseLevel();
+      host.dataset.amount = String(ShotZoom.denoiseLook().amount);
+      host.dataset.detail = String(ShotZoom.denoiseLook().detail);
     }
     for (const v of views()) v.onDenoise(refresh);
     refreshers.add(refresh);
@@ -213,13 +213,27 @@
     async function buildMenu() {
       const st = await loadStatus(true);
       menu.innerHTML = "";
-      for (const l of ShotZoom.DN_LEVELS) {
-        const b = document.createElement("button");
-        b.type = "button"; b.role = "menuitemradio"; b.dataset.level = l; b.textContent = LABEL[l];
-        b.setAttribute("aria-checked", String(ShotZoom.denoiseLevel() === l));
-        b.addEventListener("click", () => { ShotZoom.setDenoiseLevel(l); closeMenu(); });
-        menu.appendChild(b);
+      const look = ShotZoom.denoiseLook();
+      const sliders = [["amount", "Amount", "How much noise is removed (0 = the normal picture)"],
+                       ["detail", "Detail", "How much fine texture and grain is kept"]];
+      for (const [key, label, tip] of sliders) {
+        let timer = null;   // one per slider: two quick moves must both land
+        const row = document.createElement("label");
+        row.className = "dn-slider"; row.title = tip;
+        row.innerHTML = `<span>${label}</span><input type="range" min="0" max="100" step="5" data-key="${key}" aria-label="${label}"><output></output>`;
+        const inp = row.querySelector("input"), out = row.querySelector("output");
+        inp.value = look[key]; out.textContent = look[key];
+        inp.addEventListener("input", () => {
+          out.textContent = inp.value;   // the number follows at once; the picture follows when the slider rests
+          clearTimeout(timer);
+          timer = setTimeout(() => ShotZoom.setDenoiseLook({ [key]: Number(inp.value) }), 300);
+        });
+        menu.appendChild(row);
       }
+      const reset = document.createElement("button");
+      reset.type = "button"; reset.className = "dn-reset"; reset.textContent = "Reset to default";
+      reset.addEventListener("click", () => { ShotZoom.setDenoiseLook(ShotZoom.DN_DEFAULT); buildMenu(); });
+      menu.appendChild(reset);
       const info = document.createElement("div");
       info.className = "dn-info";
       const cur = group.current();

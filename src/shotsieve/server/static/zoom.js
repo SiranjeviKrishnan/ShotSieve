@@ -29,18 +29,27 @@
   const MEMO_MAX = 300;
   try { localStorage.removeItem("shotsieve.keepZoom"); localStorage.removeItem("shotsieve.kf.size"); } catch (e) { /* ignore */ }
 
-  /* ---------- the denoise strength preference (T23f; the toggle itself lives in denoise.js) ---------- */
-  const DN_LEVEL_KEY = "shotsieve.denoiseLevel";
-  const DN_LEVELS = ["low", "medium", "high"];
-  let dnLevel = "medium";
-  try { const sv = localStorage.getItem(DN_LEVEL_KEY); if (DN_LEVELS.includes(sv)) dnLevel = sv; } catch (e) { /* ignore */ }
+  /* ---------- the denoise look preference (T23f, T27; the toggle itself lives in denoise.js) ----------
+     Amount 0-100 (default 50) and Detail 0-100 (default 35), like the sliders of a modern AI denoise.
+     Stored as JSON; an old saved level (low / medium / high) is mapped to an amount. */
+  const DN_KEY = "shotsieve.denoiseLook", DN_OLD_KEY = "shotsieve.denoiseLevel";
+  const DN_DEFAULT = { amount: 50, detail: 35 };
+  const DN_OLD = { low: 30, medium: 50, high: 75 };
+  const snap = (v, d) => { v = Math.round(Number(v) / 5) * 5; return Number.isFinite(v) ? Math.min(100, Math.max(0, v)) : d; };
+  let dnLook = { ...DN_DEFAULT };
+  try {
+    const raw = localStorage.getItem(DN_KEY), old = localStorage.getItem(DN_OLD_KEY);
+    if (raw) { const o = JSON.parse(raw); dnLook = { amount: snap(o.amount, 50), detail: snap(o.detail, 35) }; }
+    else if (old in DN_OLD) dnLook = { amount: DN_OLD[old], detail: DN_DEFAULT.detail };
+  } catch (e) { /* ignore */ }
   const dnLevelListeners = [];
-  const denoiseLevel = () => dnLevel;
-  function setDenoiseLevel(l) {
-    if (!DN_LEVELS.includes(l) || l === dnLevel) return;
-    dnLevel = l;
-    try { localStorage.setItem(DN_LEVEL_KEY, l); } catch (e) { /* ignore */ }
-    dnLevelListeners.forEach((f) => f(l));
+  const denoiseLook = () => dnLook;
+  function setDenoiseLook(patch) {
+    const nx = { amount: snap(patch.amount ?? dnLook.amount, 50), detail: snap(patch.detail ?? dnLook.detail, 35) };
+    if (nx.amount === dnLook.amount && nx.detail === dnLook.detail) return;
+    dnLook = nx;
+    try { localStorage.setItem(DN_KEY, JSON.stringify(nx)); } catch (e) { /* ignore */ }
+    dnLevelListeners.forEach((f) => f(nx));
   }
 
   /* ---------- groups ---------- */
@@ -247,7 +256,7 @@
       setLoading(false);
       if (id === null) { img.removeAttribute("src"); v.fullFor = null; v.fullStale = false; v.render(); return; }
       const pv = opts.urls.preview(id, el), cur = img.getAttribute("src");
-      const pvd = v.dn.on && opts.urls.denoise ? opts.urls.denoise(id, el, dnLevel) : null;
+      const pvd = v.dn.on && opts.urls.denoise ? opts.urls.denoise(id, el, dnLook) : null;
       const shown = same && (cur === pvd || v.fullFor === id);   // already showing the right picture
       if (!same || (cur !== pv && !shown)) {
         img.src = pv;
@@ -294,7 +303,7 @@
         done();
       };
       ld.onerror = () => { done(); };
-      ld.src = opts.urls.denoise(id, el, dnLevel);
+      ld.src = opts.urls.denoise(id, el, dnLook);
     };
     /* `keep` (the strength changed): the denoised picture on screen stays until the new one has
        loaded, so changing the strength never flashes the noisy original. Switching D on/off or a
@@ -366,7 +375,7 @@
         const okLoad = ld.onload, okErr = ld.onerror;
         ld.onload = () => { okLoad(); fin(); };
         ld.onerror = () => { okErr(); fin(); };
-        ld.src = dnOn ? opts.urls.denoiseFull(id, dnLevel) : opts.urls.full(id);
+        ld.src = dnOn ? opts.urls.denoiseFull(id, dnLook) : opts.urls.full(id);
       }, FULL_DELAY);
     };
 
@@ -537,6 +546,6 @@
 
   window.ShotZoom = {
     group, view, toolbar, handleKey, STEP,
-    denoiseLevel, setDenoiseLevel, onDenoiseLevel: (f) => dnLevelListeners.push(f), DN_LEVELS,
+    denoiseLook, denoiseLevel: denoiseLook, setDenoiseLook, onDenoiseLevel: (f) => dnLevelListeners.push(f), DN_DEFAULT,
   };
 })();
