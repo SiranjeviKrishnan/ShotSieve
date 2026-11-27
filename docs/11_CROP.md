@@ -54,7 +54,7 @@ starts from the full frame with the current crop drawn on it.
     region if nothing else exists.
 - **Ratio picker** (chips): `Original`, `1:1`, `4:5`, `5:4`, `2:3`, `3:2`, `5:7`, `7:5`, `16:9`, `9:16`, `Free`; plus **Custom W:H**
   (two numeric inputs, decimals allowed, e.g. `1.91:1`; allowed range 1:4 … 4:1; invalid input shows inline error). **Flip** button
-  (and X) swaps W:H. Default orientation = the image's (landscape image → 3:2 not 2:3) unless the user flips; `Original` = full-frame
+  (and X) swaps W:H. Default orientation = the image's (landscape image → 3:2 not 2:3) unless the user flips; the chip that is highlighted always follows the orientation of the overlay actually shown (a portrait overlay highlights 2:3, not 3:2); **S** (subject mode) is not available while cropping: pressing it shows a one-line hint instead of doing nothing; `Original` = full-frame
   W:H. Ratios are exact in **full-resolution pixels** (§4.3), not preview pixels.
 - **Suggestion**: runs automatically on entry and on every selection/ratio/flip change (debounced 150 ms; stale responses dropped by
   a request counter). Shows the top suggestion as the crop overlay and **up to 3 alternatives** as a strip of mini previews
@@ -130,6 +130,8 @@ but only at allowed bands below); animal/object/point → box + 3 %. `R` = union
 3. Full-res crop long edge ≥ `crop_min_long_edge_px` (default 1200) and area ≥ 15 % of the frame (prevents absurd zooms).
 If no candidate satisfies 2 at this ratio → **infeasible**: return the largest crop at that ratio maximising covered safe-box area
 (faces first), with `warnings=["subjects_do_not_fit"]`; the UI shows it in amber. Never a silent cut.
+
+**Halo margin flag (Review #13 B1′).** A selected animal/object/point/person-mode subject carries a patch halo (the DINOv2 patches that belong to it, grown by one patch). A candidate whose crop edge leaves ≥ `HALO_MIN_OUT` (1) halo patch outside the crop gets `warnings=["subject_may_be_cut"]` (a sub-patch extremity such as a paw or a tail tip can sit outside the box and still be caught). The check is a flag only: it never discards a candidate. A soft term `halo` (weight 0.06) prefers crops whose edges keep a patch of clearance from the halo. Fitted on the train split only; on train `no_cut_without_warning` is 1.000 and the false-alarm rate (crops that contain every must-keep yet carry a warning) is 33 %, reported, with no target.
 
 **Soft terms** (each in [0, 1]):
 - `E_thirds`: anchor = eye line for faces (mean of YuNet eye landmarks; else box top + 0.38 h) / head point for persons (top + 0.07 h)
@@ -262,12 +264,12 @@ All take `folder` like the existing endpoints; ids are `image_id`; POSTs only fo
   works without YOLOX (`detector: null`).
 
 ## 8. CLI (`shotsieve crop …`)
-- `crop detect FOLDER [--ids …|--keeps]` — fill the subject cache (job; ≥ 6 img/s cold).
+- `crop detect FOLDER [--ids …|--keeps]` — fill the subject cache (job; **≥ 5 img/s cold** on a quiet machine: 5.5–6.4 measured with the pipelined workers, serial is 3.5; the bench line records the reason when it misses).
 - `crop suggest FOLDER --ratio 4:5 [--flip] [--ids …|--keeps] [--n 3] [--json]` — prints candidates; **writes nothing**.
 - `crop apply FOLDER --ratio R [--ids …|--keeps] [--rect x0,y0,x1,y1 --id N] [--write auto|none|embed --embed-copies DIR] [--dry-run] [--json]`
   — an explicit CLI command is the user's acceptance: stores top-1 (or `--rect`) as a version, writes XMP.
 - `crop reset FOLDER [--ids …|--all] [--write auto|none]` · `crop status FOLDER [--json]` · `crop history FOLDER --id N`.
-- Exit codes: 0 ok, 2 bad args/ratio, 3 nothing to do. Document in 04_API_UI.md.
+- Exit codes: 0 ok, 2 bad args/ratio (including `--catalog` naming a file that does not exist: exit 2, nothing written), 3 nothing to do. A remembered shoot catalog that has since disappeared does not fail the command: that photo is reported `skipped_catalog` with the reason and the crop stays in ShotSieve. Document in 04_API_UI.md.
 
 ## 9. Budgets (M-series 16 GB; `scripts/benchmark.py --crop` adds the lines)
 | Metric | Target |
@@ -277,7 +279,7 @@ All take `folder` like the existing endpoints; ids are `image_id`; POSTs only fo
 | `point` warm (tokens in LRU) / cold | ≤ 30 ms / ≤ 300 ms |
 | `suggest` warm (subjects cached), 3 alternatives, any ratio | **≤ 60 ms p95** (server); UI overlay update ≤ 100 ms after response |
 | Drag handles | 60 fps (client-only; no server call while dragging) |
-| `crop detect` batch / `crop apply` warm | ≥ 6 img/s cold, ≥ 30 img/s warm (300 bench) |
+| `crop detect` batch / `crop apply` warm | ≥ 5 img/s cold (amended from 6 after Review #13: 5.5–6.4 on this machine, run-to-run noise), ≥ 30 img/s warm (300 bench) |
 | Accept incl. sidecar write | ≤ 50 ms |
 | RSS | **≤ +300 MB** over an idle server with YOLOX + DINOv2-crop sessions loaded; back to ≤ +30 MB after 120 s idle (unload); whole process (cull + indexer + query + OCR + T15–T17 + crop) ≤ 3 GB |
 | Cull | unchanged: ≥ 10 img/s and within ±5 % of the last bench (crop is not in cull) |
