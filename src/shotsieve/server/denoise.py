@@ -2,7 +2,8 @@
 
 View only: the original is never written. Denoised copies are JPEGs under
 `<shoot>/.shotsieve/denoise/` (LRU-pruned like `/api/full`), keyed by image id + source mtime +
-level + backend + engine VERSION (a changed blend never reuses an old result), so a changed
+amount + detail + backend + engine VERSION (a changed blend never reuses an old result), so a
+changed
 original, a new strength or a freshly installed model starts clean.
 
 Two engines (T26): a Bayer RAW file goes through RawNIND UtNet2 on the raw mosaic
@@ -16,10 +17,12 @@ NAFNet (optional model group `denoise`) or the OpenCV fallback. The engine is ch
                                              with an image, the engine that image gets
   POST /api/denoise/warm                     load + compile the model in the background (no-op
                                              while a cull runs or when it is not installed)
-  GET /api/denoise/{id}?level&w|bw&bh        the Fit picture (the viewer bucket image) denoised
-  GET /api/denoise/{id}/region?level&x0&y0&x1&y1   a viewport region of the FULL-resolution image
+  GET /api/denoise/{id}?amount&detail&w|bw&bh   the Fit picture (the viewer bucket image) denoised
+  GET /api/denoise/{id}/region?amount&detail&x0&y0&x1&y1
+                                             a viewport region of the FULL-resolution image
                                              (0..1 of the frame), denoised on the native pixels
-  GET /api/denoise/{id}/full?level           the whole full-resolution image denoised (background)
+  GET /api/denoise/{id}/full?amount&detail   the whole full-resolution image denoised (background)
+  (amount 0-100 default 50, detail 0-100 default 35; old level=low|medium|high still works)
 
 Region requests jump the queue: a running whole-image job pauses between tiles while one is
 waiting. The cull and its decisions are not involved."""
@@ -45,7 +48,7 @@ from shotsieve.io.preview import PreviewError, load_full
 from shotsieve.io.viewer import VIEW_QUALITY, bucket_for, encode_jpeg
 from shotsieve.log import get_logger
 from shotsieve.models import denoise as engine
-from shotsieve.models import rawnind
+from shotsieve.models import look, rawnind
 
 log = get_logger("denoise")
 
@@ -55,7 +58,9 @@ REGION_MAX_PX = 6_000_000  # a viewport region above this is cropped around its 
 REGION_MARGIN = 32  # context pixels denoised around a region and discarded
 ARRAY_KEEP_S = 45.0  # the decoded full-resolution array of the last image stays this long
 
-_LEVEL_Q = Query("medium", pattern="^(low|medium|high)$")
+_LEVEL_Q = Query(None, pattern="^(low|medium|high)$")  # the old three levels (an `amount` wins)
+_AMOUNT_Q = Query(None, ge=0, le=100)
+_DETAIL_Q = Query(None, ge=0, le=100)
 
 _full_lock = threading.Lock()  # one whole-image denoise at a time
 _decode_lock = threading.Lock()
@@ -96,30 +101,17 @@ def _token(be: str) -> str:
     return f"rawnind{rawnind.VERSION}" if be == "rawnind" else be
 
 
-def _blend_u8(off: np.ndarray, den: np.ndarray, a_luma: float, a_chroma: float) -> np.ndarray:
-    """`off` + the denoiser's change, luma part x a_luma, chroma part x a_chroma (the same split as
-    NAFNet's), in row chunks so a 24 MP image never needs full-size float arrays."""
-    out = np.empty(off.shape, np.uint8)
-    step = 256
-    for r in range(0, off.shape[0], step):
-        o = off[r : r + step].astype(np.float32)
-        d = den[r : r + step].astype(np.float32)
-        out[r : r + step] = np.clip(
-            engine.blend_luma_chroma(o, d, a_luma, a_chroma) + 0.5, 0, 255
-        ).astype(np.uint8)
-    return out
-
-
 def _raw_blend(
     base: np.ndarray,
     den: np.ndarray,
-    level: str,
+    amount: int,
+    detail: int,
     sigma: float,
     shape: tuple[int, int] | None = None,
+    fit: float = 1.0,
 ) -> np.ndarray:
     """Blend the RawNIND render `den` into `base` (our own demosaic of the same raw data, the same
     geometry; see `_base_full`), both brought to `shape` (the Fit picture's size) when given."""
-    a_l, a_c = rawnind.alphas(level, sigma)
     if shape is not None:
         base, den = (
             a
@@ -127,7 +119,7 @@ def _raw_blend(
             else cv2.resize(a, (shape[1], shape[0]), interpolation=cv2.INTER_AREA)
             for a in (base, den)
         )
-    return _blend_u8(base, den, a_l, a_c)
+    return look.blend_u8(base, den, amount, detail, sigma, fit)
 
 
 def _den_full(source: Path, mtime: int, off: np.ndarray, pause=None, cancel=None) -> np.ndarray:
@@ -269,8 +261,11 @@ def _iso_of(master: str, mtime: int) -> int | None:
     return _ISO[key]
 
 
-def _sigma_for(rgb: np.ndarray, source: Path, mtime: int, master: str) -> float:
-    key = (str(source), mtime)
+def _sigma_for(rgb: np.ndarray, source: Path, mtime: int, master: str, kind: str = "") -> float:
+    """The noise level of a photo (8-bit levels), measured once on the full-resolution pixels of
+    `rgb`: for a RAW (`kind` "raw") on the blend base (our own demosaic, which is what the denoised
+    view is mixed into, far noisier than a camera-processed picture), else on the viewer image."""
+    key = (str(source), mtime, kind)
     if key not in _SIGMA:
         _SIGMA[key] = engine.effective_sigma(rgb, _iso_of(master, mtime))
         if len(_SIGMA) > 5000:
@@ -353,6 +348,8 @@ def register(app: FastAPI, state: Any) -> None:
                           "license": raw.license, "group": raw.group},
             "backend": _backend(), "loaded": engine.loaded() or rawnind.loaded(),
             "levels": list(engine.LEVELS),
+            "amount": look.DEFAULT_AMOUNT, "detail": look.DEFAULT_DETAIL,
+            "look_version": look.LOOK_VERSION,
         }  # fmt: skip
         if image_id is not None:  # the engine this image gets (the UI badge and the download offer)
             f = validate_folder(folder, state)
@@ -405,7 +402,10 @@ def register(app: FastAPI, state: Any) -> None:
         image_id: int,
         x0: float = Query(..., ge=0, le=1), y0: float = Query(..., ge=0, le=1),
         x1: float = Query(..., ge=0, le=1), y1: float = Query(..., ge=0, le=1),
-        level: str = _LEVEL_Q, folder: str | None = None,
+        level: str | None = _LEVEL_Q,
+        amount: int | None = _AMOUNT_Q,
+        detail: int | None = _DETAIL_Q,
+        folder: str | None = None,
     ) -> FileResponse:  # fmt: skip
         """A box of the full-resolution frame (fractions 0..1) denoised on its native pixels."""
         global _urgent
@@ -424,10 +424,11 @@ def register(app: FastAPI, state: Any) -> None:
         px0, py0 = px0 // g * g, py0 // g * g
         px1, py1 = min(iw, -(-px1 // g) * g), min(ih, -(-py1 // g) * g)
         be = _engine_for(source, mtime, (iw, ih))
+        am, dt = look.resolve(level, amount, detail)
 
         def dest_for(b: str) -> Path:
             return (f / ".shotsieve" / "denoise"
-                    / f"r_{image_id}_{mtime}_v{engine.VERSION}_{level}_{_token(b)}"
+                    / f"r_{image_id}_{mtime}_v{engine.VERSION}_{look.token(am, dt)}_{_token(b)}"
                       f"_{px0}_{py0}_{px1}_{py1}.jpg")  # fmt: skip
 
         dest = dest_for(be)
@@ -443,9 +444,11 @@ def register(app: FastAPI, state: Any) -> None:
                 sigma = _sigma_for(full, source, mtime, master)
                 if be == "rawnind":
                     try:
+                        base_full = _base_full(source, mtime, full)  # first: libraw's peak
+                        sigma = _sigma_for(base_full, source, mtime, master, "raw")
                         den = raw_pixels(source, mtime, full, (px0, py0, px1, py1))
-                        base = _base_full(source, mtime, full)[py0:py1, px0:px1]
-                        res = _raw_blend(base, den, level, sigma)
+                        base = base_full[py0:py1, px0:px1]
+                        res = _raw_blend(base, den, am, dt, sigma)
                         return encode_jpeg(res, VIEW_QUALITY, icc=False), "rawnind"
                     except engine.Cancelled:
                         raise
@@ -454,7 +457,7 @@ def register(app: FastAPI, state: Any) -> None:
                 ex0, ey0 = max(0, px0 - REGION_MARGIN), max(0, py0 - REGION_MARGIN)
                 ex1, ey1 = min(iw, px1 + REGION_MARGIN), min(ih, py1 + REGION_MARGIN)
                 crop = np.ascontiguousarray(full[ey0:ey1, ex0:ex1])
-                out, used = engine.denoise(crop, level, sigma=sigma)
+                out, used = engine.denoise(crop, sigma=sigma, amount=am, detail=dt)
                 res = out[py0 - ey0 : py1 - ey0, px0 - ex0 : px1 - ex0]
                 return encode_jpeg(np.ascontiguousarray(res), VIEW_QUALITY, icc=False), used
 
@@ -467,19 +470,26 @@ def register(app: FastAPI, state: Any) -> None:
         return _jpeg_response(dest, used, extra)
 
     @app.get("/api/denoise/{image_id}/full")
-    def full(image_id: int, level: str = _LEVEL_Q, folder: str | None = None) -> FileResponse:
+    def full(
+        image_id: int,
+        level: str | None = _LEVEL_Q,
+        amount: int | None = _AMOUNT_Q,
+        detail: int | None = _DETAIL_Q,
+        folder: str | None = None,
+    ) -> FileResponse:
         """The whole full-resolution image denoised (cached; a minute-scale background job)."""
         f, source, mtime, master = prep(folder, image_id)
         be = _engine_for(source, mtime, _image_size(f, image_id))
+        am, dt = look.resolve(level, amount, detail)
 
         def dest_for(b: str) -> Path:
-            name = f"f_{image_id}_{mtime}_v{engine.VERSION}_{level}_{_token(b)}.jpg"
+            name = f"f_{image_id}_{mtime}_v{engine.VERSION}_{look.token(am, dt)}_{_token(b)}.jpg"
             return f / ".shotsieve" / "denoise" / name
 
         dest = dest_for(be)
         if _hit(dest):
             return _jpeg_response(dest, be)
-        key = (image_id, mtime, level)
+        key = (image_id, mtime, am, dt)
         if key not in _recent_full:
             _recent_full.append(key)
         with _full_lock:
@@ -491,18 +501,24 @@ def register(app: FastAPI, state: Any) -> None:
                 sigma = _sigma_for(rgb, source, mtime, master)
                 if be == "rawnind":
                     try:
+                        base = _base_full(source, mtime, rgb)
+                        sigma = _sigma_for(base, source, mtime, master, "raw")
                         den = _den_full(
                             source, mtime, rgb, pause=_pause, cancel=lambda: key not in _recent_full
                         )
-                        base = _base_full(source, mtime, rgb)
-                        res = _raw_blend(base, den, level, sigma)
+                        res = _raw_blend(base, den, am, dt, sigma)
                         return encode_jpeg(res, VIEW_QUALITY, icc=True), "rawnind"
                     except engine.Cancelled:
                         raise
                     except Exception as exc:  # noqa: BLE001
                         log.warning("RawNIND failed (%s); using %s", exc, _backend())
                 out, used = engine.denoise(
-                    rgb, level, sigma=sigma, pause=_pause, cancel=lambda: key not in _recent_full
+                    rgb,
+                    sigma=sigma,
+                    amount=am,
+                    detail=dt,
+                    pause=_pause,
+                    cancel=lambda: key not in _recent_full,
                 )
                 return encode_jpeg(out, VIEW_QUALITY, icc=True), used
 
@@ -514,7 +530,9 @@ def register(app: FastAPI, state: Any) -> None:
     @app.get("/api/denoise/{image_id}")
     def view(
         image_id: int,
-        level: str = _LEVEL_Q,
+        level: str | None = _LEVEL_Q,
+        amount: int | None = _AMOUNT_Q,
+        detail: int | None = _DETAIL_Q,
         w: int | None = Query(None, ge=64, le=100000),
         bw: int | None = Query(None, ge=64, le=100000),
         bh: int | None = Query(None, ge=64, le=100000),
@@ -529,11 +547,13 @@ def register(app: FastAPI, state: Any) -> None:
             w = round(max(iw, ih) * min(1.0, bw / iw, bh / ih))
         edge = bucket_for(w)
         if edge is None:
-            return full(image_id, level, folder)
+            return full(image_id, level, amount, detail, folder)
         be = _engine_for(source, mtime, (iw, ih))
+        am, dt = look.resolve(level, amount, detail)
 
         def dest_for(b: str) -> Path:
-            name = f"v_{image_id}_{mtime}_v{engine.VERSION}_{level}_{_token(b)}_{edge}.jpg"
+            tok = f"{look.token(am, dt)}_{_token(b)}"
+            name = f"v_{image_id}_{mtime}_v{engine.VERSION}_{tok}_{edge}.jpg"
             return f / ".shotsieve" / "denoise" / name
 
         dest = dest_for(be)
@@ -548,17 +568,21 @@ def register(app: FastAPI, state: Any) -> None:
             src = _image_file(f, image_id, edge, "v", VIEW_QUALITY)  # the picture the loupe shows
             with Image.open(src) as im:
                 rgb = np.asarray(im.convert("RGB"))
+            fit = look.fit_factor(max(iw, ih), max(rgb.shape[:2]))
             if be == "rawnind":
                 try:
+                    base = _base_full(source, mtime, full_rgb)  # first: libraw's memory peak
+                    sigma = _sigma_for(base, source, mtime, master, "raw")
                     den = _den_full(source, mtime, full_rgb, pause=_pause)
-                    base = _base_full(source, mtime, full_rgb)
-                    res = _raw_blend(base, den, level, sigma, rgb.shape[:2])
+                    res = _raw_blend(base, den, am, dt, sigma, rgb.shape[:2], fit)
                     return encode_jpeg(res, VIEW_QUALITY, icc=True), "rawnind"
                 except engine.Cancelled:
                     raise
                 except Exception as exc:  # noqa: BLE001
                     log.warning("RawNIND failed (%s); using %s", exc, _backend())
-            out, used = engine.denoise(rgb, level, sigma=sigma, pause=_pause)
+            out, used = engine.denoise(
+                rgb, sigma=sigma, amount=am, detail=dt, pause=_pause, fit=fit
+            )
             return encode_jpeg(out, VIEW_QUALITY, icc=True), used
 
         data, used = guard(work)

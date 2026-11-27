@@ -54,7 +54,7 @@ log = get_logger("rawnind")
 
 MODEL = "rawnind_utnet2"
 BACKEND = "rawnind"  # the backend id in cache keys, headers and the UI
-VERSION = 1  # bump when the look of a RawNIND result changes (it is part of every cache key)
+VERSION = 2  # bump when the look of a RawNIND result changes (it is part of every cache key)
 TILE = 512  # the model's fixed input size, in pack pixels (the output tile is 2x2 larger)
 MARGIN = 32  # pack pixels of each tile discarded in favour of its neighbour (feathered)
 WORKERS = 3  # tiles in flight on CoreML
@@ -580,45 +580,114 @@ def release_scene() -> None:
 
 
 # ---- strength --------------------------------------------------------------------------------
-
-ALPHA = {"low": 0.5, "medium": 0.8, "high": 1.0}  # luma share of the RawNIND render (tuned, T26)
-CHROMA = {
-    "low": 1.0,
-    "medium": 1.0,
-    "high": 1.0,
-}  # chroma share: colour mottling goes at every level
-
-
-def alphas(level: str, sigma: float) -> tuple[float, float]:
-    """(luma, chroma) blend of the RawNIND render into the normal view. The luma share scales with
-    the level and the noise of the photo (a clean image is barely touched, like NAFNet's blend);
-    chroma is taken (almost) fully once there is visible noise."""
-    from shotsieve.models.denoise import ai_chroma_alpha
-
-    return float(ALPHA[level] * strength_scale(sigma)), ai_chroma_alpha(level, sigma) * CHROMA[
-        level
-    ]
-
+# The look (amount / detail / colour / sharpening) lives in `models.look`; this module only renders.
 
 # ---- colour ----------------------------------------------------------------------------------
 
 
-def _gamma_table() -> np.ndarray:
-    v = np.arange(4096, dtype=np.float64) / 4095.0
-    g = np.where(v <= 0.018, 4.5 * v, 1.099 * np.power(np.maximum(v, 1e-12), 0.45) - 0.099)
-    return np.clip(np.round(g * 255.0), 0, 255).astype(np.uint8)
+def _bt709(v: np.ndarray) -> np.ndarray:
+    """BT.709 OETF (what libraw's default gamma is), 0..1 -> 0..1."""
+    v = np.maximum(v, 0.0)
+    return np.where(v <= 0.018, 4.5 * v, 1.099 * np.power(np.maximum(v, 1e-12), 0.45) - 0.099)
 
 
-_GAMMA = _gamma_table()
+_NLIN = 16384  # entries of the linear -> display table: 14 bits, finer than any sensor's shadows
+_DITHER_N = 256
+_DITHER = np.random.default_rng(20261127).random((_DITHER_N, _DITHER_N, 3), np.float32) - 0.5
+_DITHER_IN = np.random.default_rng(20261128).random((_DITHER_N, _DITHER_N, 3), np.float32) - 0.5
+_TABLES: dict[bytes, tuple[np.ndarray, np.ndarray]] = {}
 
 
-def to_srgb8(rows: np.ndarray, M: np.ndarray, tone: np.ndarray | None) -> np.ndarray:
-    """(3, n, w) linear camera RGB -> (n, w, 3) uint8 sRGB: matrix, BT.709 curve, tone curve."""
+def _tables(tone: np.ndarray | None) -> tuple[np.ndarray, np.ndarray]:
+    """(3, _NLIN + 1) float32 display values (0..255, continuous) for a linear input and for a
+    gamma-encoded 14-bit input: the BT.709 curve, then the tone curve INTERPOLATED (the 8-bit LUT
+    `match_tone` fits is a 256-point curve; indexing it with an 8-bit value is what posterized flat
+    patches), so nothing is quantised before the single final rounding."""
+    key = b"" if tone is None else tone.tobytes()
+    hit = _TABLES.get(key)
+    if hit is not None:
+        return hit
+    x = np.arange(_NLIN + 1, dtype=np.float64) / _NLIN
+    g = _bt709(x) * 255.0
+    if tone is None:
+        curve = np.stack([x * 255.0] * 3)
+        lin = np.stack([g] * 3)
+    else:
+        grid = np.arange(256, dtype=np.float64)
+        curve = np.stack([np.interp(x * 255.0, grid, tone[:, 0, c].astype(np.float64))
+                          for c in range(3)])  # fmt: skip
+        lin = np.stack([np.interp(g, grid, tone[:, 0, c].astype(np.float64)) for c in range(3)])
+    out = (lin.astype(np.float32), curve.astype(np.float32))
+    if len(_TABLES) > 64:
+        _TABLES.clear()
+    _TABLES[key] = out
+    return out
+
+
+_STRIPS: dict[tuple[int, int, int], np.ndarray] = {}
+
+
+def _strip(w: int, x0: int, table: np.ndarray) -> np.ndarray:
+    """(_DITHER_N, w, 3): the pattern's rows cut to columns [x0, x0 + w) (cached: bands of one image
+    share the width and the first column)."""
+    key = (id(table), w, x0 % _DITHER_N)
+    st = _STRIPS.get(key)
+    if st is None:
+        reps = -(-(w + _DITHER_N) // _DITHER_N)
+        st = np.ascontiguousarray(np.tile(table, (1, reps, 1))[:, key[2] : key[2] + w])
+        if len(_STRIPS) > 6:
+            _STRIPS.clear()
+        _STRIPS[key] = st
+    return st
+
+
+def _dither(n: int, w: int, y0: int, x0: int, table: np.ndarray = _DITHER) -> np.ndarray:
+    """(n, w, 3) rectangular dither in [-0.5, 0.5): a fixed pattern indexed by ABSOLUTE position, so
+    a region renders exactly the pixels of the crop of the whole image."""
+    st = _strip(w, x0, table)
+    r0 = y0 % _DITHER_N
+    if r0 + n <= _DITHER_N:
+        return st[r0 : r0 + n]
+    return st[(r0 + np.arange(n)) % _DITHER_N]
+
+
+def _finish(vals: np.ndarray, y0: int, x0: int) -> np.ndarray:
+    """float (n, w, 3) display values 0..255 -> uint8, with the one dithered rounding."""
+    vals += _dither(vals.shape[0], vals.shape[1], y0, x0) + 0.5
+    return np.clip(vals, 0.0, 255.0).astype(np.uint8)
+
+
+def to_srgb8(
+    rows: np.ndarray, M: np.ndarray, tone: np.ndarray | None, y0: int = 0, x0: int = 0
+) -> np.ndarray:
+    """(3, n, w) linear camera RGB -> (n, w, 3) uint8 sRGB: matrix, BT.709 curve and tone curve in
+    float / 14-bit tables, one light dithered rounding at the end. (y0, x0): position of the first
+    pixel in the sensor frame (the dither pattern follows it)."""
     a = np.ascontiguousarray(rows.transpose(1, 2, 0), dtype=np.float32)
     lin = cv2.transform(a, M)
     np.clip(lin, 0.0, 1.0, out=lin)
-    u8 = _GAMMA[(lin * 4095.0 + 0.5).astype(np.uint16)]
-    return cv2.LUT(u8, tone) if tone is not None else u8
+    t_lin, _ = _tables(tone)
+    idx = (lin * float(_NLIN) + 0.5).astype(np.uint16)
+    vals = np.empty(lin.shape, np.float32)
+    for c in range(3):
+        vals[..., c] = t_lin[c][idx[..., c]]
+    return _finish(vals, y0, x0)
+
+
+def tone_gamma8(img8: np.ndarray, tone: np.ndarray | None, y0: int = 0, x0: int = 0) -> np.ndarray:
+    """libraw's 8-bit gamma-encoded output -> uint8 through the INTERPOLATED tone curve. The input
+    is dithered by +-0.5 level first, so the curve's slope > 1 stretches the 8-bit steps into a
+    smooth ramp instead of skipping codes (the blend base is the noisy demosaic, whose own noise is
+    several levels: nothing finer than 8 bits is lost, and libraw's 16-bit output would cost ~190 MB
+    more at 24 MP)."""
+    _, t_g = _tables(tone)
+    v = img8.astype(np.float32)
+    v += _dither(v.shape[0], v.shape[1], y0, x0, _DITHER_IN)
+    idx = np.clip(v * (_NLIN / 255.0) + 0.5, 0, _NLIN).astype(np.uint16)
+    vals = np.empty(v.shape, np.float32)
+    for c in range(3):
+        vals[..., c] = t_g[c][idx[..., c]]
+    return _finish(vals, y0, x0)
 
 
 @dataclass
@@ -634,7 +703,7 @@ _params_lock = threading.Lock()
 def _gamma_small(pack_small: np.ndarray, M: np.ndarray) -> np.ndarray:
     b = binned_rgb(pack_small)
     lin = np.clip(cv2.transform(np.ascontiguousarray(b), M), 0.0, 1.0)
-    return _GAMMA[(lin * 4095.0 + 0.5).astype(np.uint16)]
+    return np.clip(_bt709(lin) * 255.0 + 0.5, 0, 255).astype(np.uint8)
 
 
 def tone_curve(scene: Scene, frame: Frame, ref: np.ndarray) -> np.ndarray:
@@ -787,7 +856,7 @@ def _render(path, ref, box, mtime, raw_tile, workers, pause, cancel, progress) -
         if rows_y1 <= rows_y0:
             continue
         cols = cols[:, rows_y0 - y_out : rows_y1 - y_out]
-        px = to_srgb8(cols, scene.M, params.tone)
+        px = to_srgb8(cols, scene.M, params.tone, rows_y0 + oy, ax0 + ox)
         ty0 = rows_y0 + oy - sy0
         sens[ty0 : ty0 + px.shape[0], ax0 + ox - sx0 : ax0 + ox - sx0 + px.shape[1]] = px
         got[ty0 : ty0 + px.shape[0]] = True
@@ -833,7 +902,9 @@ def render_base(
                 cv2.BORDER_REPLICATE,
             )
         )
-    img = apply_orientation(cv2.LUT(img, tone), frame.orient)
+    for r in range(0, H, 128):  # 8-bit -> interpolated tone curve (dithered input), in place
+        img[r : r + 128] = tone_gamma8(img[r : r + 128], tone, r, 0)
+    img = apply_orientation(img, frame.orient)
     rh, rw = ref.shape[:2]
     u0, v0, u1, v1 = box if box is not None else (0, 0, rw, rh)
     u0, v0, u1, v1 = max(0, u0), max(0, v0), min(rw, u1), min(rh, v1)

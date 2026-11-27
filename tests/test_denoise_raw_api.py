@@ -140,7 +140,7 @@ def test_fit_view_cache_key_has_backend_id_and_versions_and_is_reused(
     assert r.headers["x-denoise-backend"] == "rawnind"
     files = list((shoot / ".shotsieve" / "denoise").glob("v_*.jpg"))
     assert len(files) == 1
-    assert f"_v{engine.VERSION}_medium_rawnind{rawnind.VERSION}_" in files[0].name
+    assert f"_v{engine.VERSION}_a50d35_rawnind{rawnind.VERSION}_" in files[0].name
     assert engine.VERSION >= 3 and rawnind.VERSION >= 1
     plain = _img(client.get(f"/api/preview/{ids['bggr.dng']}", params={"w": 1280}))
     out = _img(r)

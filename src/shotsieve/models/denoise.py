@@ -42,13 +42,7 @@ log = get_logger("denoise")
 TILE = 256  # the model's fixed input size
 MARGIN = 16  # px of each tile discarded in favour of its neighbour (feathered)
 LEVELS = ("low", "medium", "high")
-VERSION = 3  # cache key of the denoised JPEGs: bump when the look of a result changes
-AI_ALPHA = {"low": 0.5, "medium": 0.8, "high": 1.0}  # luma blend towards the model output
-AI_CHROMA = {"low": 0.9, "medium": 1.0, "high": 1.0}  # chroma blend (colour noise is not detail)
-SIGMA_REF = 6.0  # noise level (8-bit) at which the full level strength is used
-NOISY_FLOOR = 0.5  # share of the level kept once there is visible noise (sigma >= 3)
-CLEAN_FLOOR = 0.25  # ... and on a clean image (sigma <= 1.5); in between it is interpolated
-NLM_K = {"low": 0.7, "medium": 1.0, "high": 1.4}  # NLM h = k * estimated sigma
+VERSION = 4  # cache key of the denoised JPEGs: bump when the look of a result changes
 WORKERS = 3  # tiles in flight: ~30 % faster than 1 on the M1 Pro (CoreML queues them)
 IDLE_S = 60.0
 
@@ -269,22 +263,31 @@ def loaded() -> bool:
 
 
 def strength_scale(sigma: float) -> float:
-    """0.25..1: how much of the level applies at this noise. A clean image (sigma <= 1.5) keeps a
-    quarter, anything visibly noisy (sigma >= 3) at least half, full strength from SIGMA_REF."""
-    k = float(np.clip((sigma - 1.5) / 1.5, 0.0, 1.0))
-    floor = CLEAN_FLOOR + (NOISY_FLOOR - CLEAN_FLOOR) * k
-    return float(np.clip(sigma / SIGMA_REF, floor, 1.0))
+    """0.05..1: how much of the chosen amount applies at this noise level. A clean image (low ISO,
+    sigma <= 1) is left almost alone (the camera already cleaned it, and a model that cannot see
+    the noise level over-smooths it); the full amount applies from sigma 4.5 (about ISO 2500)."""
+    t = float(np.clip((sigma - 1.0) / 3.5, 0.0, 1.0))
+    return 0.05 + 0.95 * t * t * (3.0 - 2.0 * t)
 
 
 def ai_alpha(level: str, sigma: float) -> float:
-    """Share of the model's LUMA output mixed into the image."""
-    return float(AI_ALPHA[level] * strength_scale(sigma))
+    """Share of the model's LUMA output mixed into the image (the old three levels)."""
+    from shotsieve.models.look import alphas
+
+    return alphas(look_amount(level), sigma)[0]
 
 
 def ai_chroma_alpha(level: str, sigma: float) -> float:
-    """Share of the model's chroma output: colour noise goes (nearly) fully at every level once
-    there is visible noise (sigma >= 3.5); a clean image keeps most of its own chroma."""
-    return float(AI_CHROMA[level] * (0.3 + 0.7 * np.clip((sigma - 1.5) / 2.0, 0.0, 1.0)))
+    """Share of the model's chroma output (colour mottling goes, colour texture stays)."""
+    from shotsieve.models.look import alphas
+
+    return alphas(look_amount(level), sigma)[1]
+
+
+def look_amount(level: str) -> int:
+    from shotsieve.models.look import LEVEL_AMOUNT
+
+    return LEVEL_AMOUNT[level]
 
 
 _LUMA = np.array([0.299, 0.587, 0.114], np.float32)
@@ -298,8 +301,9 @@ def blend_luma_chroma(t: np.ndarray, y: np.ndarray, a_luma: float, a_chroma: flo
     return t + a_luma * dl + a_chroma * (d - dl)
 
 
-def nlm_strength(level: str, sigma: float) -> float:
-    return float(np.clip(NLM_K[level] * sigma, 1.5, 18.0))
+def nlm_strength(sigma: float) -> float:
+    """OpenCV NLM `h` for the full model-less denoise; the look blend then takes its share."""
+    return float(np.clip(1.2 * sigma, 1.5, 18.0))
 
 
 # ---- public API ------------------------------------------------------------
@@ -314,39 +318,46 @@ def denoise(
     pause: Callable[[], None] | None = None,
     cancel: Callable[[], bool] | None = None,
     progress: Callable[[float], None] | None = None,
+    amount: float | None = None,
+    detail: float | None = None,
+    fit: float = 1.0,
 ) -> tuple[np.ndarray, str]:
     """Denoised copy of an (H, W, 3) uint8 RGB image and the backend that made it ("ai" | "basic").
 
-    `backend` None picks "ai" when the model is installed and loads, else "basic". `sigma` (8-bit
-    noise level) is estimated from the image and ISO when not given - pass the value measured on the
-    full image when denoising a crop of it, so a crop is treated like the whole picture."""
+    `amount` / `detail` (0..100, see `models.look`) win over the old `level`. `backend` None picks
+    "ai" when the model is installed and loads, else "basic". `sigma` (8-bit noise level) is
+    estimated from the image and ISO when not given - pass the value measured on the full image when
+    denoising a crop of it, so a crop is treated like the whole picture. `fit` < 1 lightens the
+    result for a downsized picture."""
+    from shotsieve.models import look
+
     if level not in LEVELS:
         raise ValueError(f"level must be one of {LEVELS}")
+    am, dt = look.resolve(level, amount, detail)
     sig = effective_sigma(rgb, iso) if sigma is None else sigma
     if backend in (None, "ai") and available():
         try:
             with holder().use() as net:
-                a_l, a_c = ai_alpha(level, sig), ai_chroma_alpha(level, sig)
-
-                def run(t: np.ndarray) -> np.ndarray:
-                    return blend_luma_chroma(t.astype(np.float32), net.tile(t), a_l, a_c)
-
-                return run_tiled(rgb, run, WORKERS if net.provider == "coreml" else 1,
-                                 pause, cancel, progress), "ai"  # fmt: skip
+                den = run_tiled(
+                    rgb, lambda t: net.tile(t), WORKERS if net.provider == "coreml" else 1,
+                    pause, cancel, progress,
+                )  # fmt: skip
+            return look.blend_u8(rgb, den, am, dt, sig, fit), "ai"
         except Cancelled:
             raise
         except Exception as exc:  # noqa: BLE001
             if backend == "ai":
                 raise
             log.warning("AI denoise failed (%s); using the basic denoiser", exc)
-    h = nlm_strength(level, sig)
+    h = nlm_strength(sig)
 
     def basic(t: np.ndarray) -> np.ndarray:
         bgr = cv2.cvtColor(t, cv2.COLOR_RGB2BGR)
         y = cv2.fastNlMeansDenoisingColored(bgr, None, h, h * 0.8, 7, 21)
         return cv2.cvtColor(y, cv2.COLOR_BGR2RGB).astype(np.float32)
 
-    return run_tiled(rgb, basic, 2, pause, cancel, progress), "basic"
+    den = run_tiled(rgb, basic, 2, pause, cancel, progress)
+    return look.blend_u8(rgb, den, am, dt, sig, fit), "basic"
 
 
 def warm() -> bool:
