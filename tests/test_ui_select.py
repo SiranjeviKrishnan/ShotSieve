@@ -41,12 +41,14 @@ def srv(tmp_path, shoot_dir):
     dest = tmp_path / "shoot"
     shutil.copytree(shoot_dir, dest)
     s = Server(dest, env={"SHOTSIEVE_FAKE_TRASH": str(tmp_path / "ftrash")})
-    jid = post(s, "/api/cull", {})["job_id"]
-    wait_for(lambda: s.get(f"/api/jobs/{jid}")["state"] in ("done", "error"), "cull")
-    assert s.get(f"/api/jobs/{jid}")["state"] == "done"
-    s.trash = tmp_path / "ftrash"
-    yield s
-    s.stop()
+    try:
+        jid = post(s, "/api/cull", {})["job_id"]
+        wait_for(lambda: s.get(f"/api/jobs/{jid}")["state"] in ("done", "error"), "cull")
+        assert s.get(f"/api/jobs/{jid}")["state"] == "done"
+        s.trash = tmp_path / "ftrash"
+        yield s
+    finally:
+        s.stop()
 
 
 @pytest.fixture()

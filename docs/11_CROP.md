@@ -68,7 +68,7 @@ starts from the full frame with the current crop drawn on it.
   (time, ratio, source) with **Restore**. Nothing is ever deleted.
 - **Show crops** toggle in the toolbar (default on): grid thumbs and the loupe preview show the cropped view client-side (CSS: a
   wrapper with `overflow:hidden` + percentage-positioned `<img>`; **not** `object-view-box`, which Safari lacks). Cropped images get a
-  small ⧉ badge. Off = full frames everywhere.
+  small ⧉ badge. Off = full frames everywhere. Denoise (D) in the detail panel shows through the crop. The zoom loupe (Space) always shows the full frame, because it exists to inspect pixels; its title says so ("⧉ cropped: the full frame is shown here"); crop mode itself also shows the full frame with the overlay.
 - **Apply to burst**: button "Apply to burst (N)" → transfers the accepted crop to the other frames of the same `burst_id` (§3.6);
   results arrive as *pending suggestions* in a filmstrip with "Accept all" / per-frame accept/reject. Never auto-accepted.
 - Works with mouse and trackpad via Pointer Events; UI fits at 1280×800; no console errors. Video virtual items (`path#t=`) have the

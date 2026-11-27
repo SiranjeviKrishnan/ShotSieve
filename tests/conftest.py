@@ -186,7 +186,7 @@ def browser():
     sync_api = pytest.importorskip("playwright.sync_api")
     pw = sync_api.sync_playwright().start()
     try:
-        b = pw.chromium.launch()
+        b = getattr(pw, os.environ.get("SHOTSIEVE_TEST_BROWSER", "chromium")).launch()
     except Exception as exc:  # noqa: BLE001 - browser binary missing
         pw.stop()
         pytest.skip(f"Chromium not available ({str(exc).splitlines()[0]})")

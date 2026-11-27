@@ -71,15 +71,19 @@ class Server:
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=ROOT,
             env={**os.environ, "SHOTSIEVE_DATA_DIR": str(self.data), **(env or {})},
         )  # fmt: skip
-        for _ in range(150):
-            try:
-                urllib.request.urlopen(self.url + "/api/health", timeout=1).read()
-                return
-            except OSError:
-                if self.proc.poll() is not None:
-                    raise RuntimeError("serve exited early") from None
-                time.sleep(0.2)
-        raise RuntimeError("serve did not start")
+        try:
+            for _ in range(150):
+                try:
+                    urllib.request.urlopen(self.url + "/api/health", timeout=1).read()
+                    return
+                except OSError:
+                    if self.proc.poll() is not None:
+                        raise RuntimeError("serve exited early") from None
+                    time.sleep(0.2)
+            raise RuntimeError("serve did not start")
+        except BaseException:
+            self.stop()  # never orphan the child when startup fails
+            raise
 
     def get(self, path: str) -> dict:
         with urllib.request.urlopen(self.url + path, timeout=30) as r:

@@ -75,7 +75,9 @@
       const box = $("loupe-wrap");
       placeCropImg(wrapEl.querySelector(".cropwrap"), r, img.naturalWidth, img.naturalHeight, box.clientWidth, box.clientHeight);
     };
-    img.src = previewUrl(im.id);
+    const url = S.dnMain ? denoiseUrl(im.id, $("loupe-wrap"), ShotZoom.denoiseLevel()) : previewUrl(im.id, $("loupe-wrap"));   // denoise (D) shows through the crop too
+    if (img.getAttribute("src") !== url) img.src = url;
+    else if (img.complete && img.naturalWidth) img.onload();
     plain.hidden = true;
     wrapEl.hidden = false;
   };

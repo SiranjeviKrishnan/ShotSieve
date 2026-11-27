@@ -33,24 +33,26 @@ def srv(crop_shoot, tmp_path):
     dest = tmp_path / "shoot"
     shutil.copytree(crop_shoot, dest)
     s = Server(dest, env={"SHOTSIEVE_FAKE_LR_APPS": "cloud"})
-    post(s, "/api/people/consent", {"on": True})
-    for _ in range(600):  # the all-faces recognition scan (T23h) re-clusters when it ends: wait for it
-        sc = s.get(f"/api/people/scan?folder={s.folder}")
-        if not sc["running"] and not sc["pending"]:
-            break
-        s.get(f"/api/people?folder={s.folder}")
-        time.sleep(0.5)
-    idle = 0
-    for _ in range(600):  # let the background index / people clustering finish: it would regroup hand-made people
-        st = s.get(f"/api/index/status?folder={s.folder}")
-        idle = 0 if st.get("running") else idle + 1
-        if idle >= 4:
-            break
-        time.sleep(0.5)
-    with Cache.for_folder(s.folder) as c:  # start from no people: the tests make their own
-        c.wipe_people(keep_face_idx=True)
-    yield s
-    s.stop()
+    try:
+        post(s, "/api/people/consent", {"on": True})
+        for _ in range(600):  # the all-faces recognition scan (T23h) re-clusters when it ends: wait for it
+            sc = s.get(f"/api/people/scan?folder={s.folder}")
+            if not sc["running"] and not sc["pending"]:
+                break
+            s.get(f"/api/people?folder={s.folder}")
+            time.sleep(0.5)
+        idle = 0
+        for _ in range(600):  # let the background index / people clustering finish: it would regroup hand-made people
+            st = s.get(f"/api/index/status?folder={s.folder}")
+            idle = 0 if st.get("running") else idle + 1
+            if idle >= 4:
+                break
+            time.sleep(0.5)
+        with Cache.for_folder(s.folder) as c:  # start from no people: the tests make their own
+            c.wipe_people(keep_face_idx=True)
+        yield s
+    finally:
+        s.stop()
 
 
 @pytest.fixture()

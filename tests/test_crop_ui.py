@@ -366,3 +366,52 @@ def test_detector_notice_is_hidden_when_the_model_is_installed(page):
     else:
         expect(page.page.locator("#crop-detector")).to_be_visible()
     json.loads(urllib.request.urlopen(page.srv.url + "/api/health").read())
+
+
+def test_accepted_crop_shows_in_grid_and_loupe_without_reload(page):
+    """Accept a crop and close crop mode: the grid thumb and the loupe preview must show the cropped
+    view (not the full frame) immediately, with the badge, and no page reload."""
+    iid = open_crop(page, "landscape.jpg")
+    page.page.click('#crop-ratios button[data-ratio="1:1"]')
+    settle(page)
+    page.page.click("#crop-accept")
+    expect(page.page.locator("#toast")).to_contain_text("Crop v1 saved", timeout=15000)
+    st = page.srv.get(f"/api/crop/{iid}?folder={page.srv.folder}")
+    r = st["current"]["rect"]
+    assert r and (r[2] - r[0]) < 0.99 or (r[3] - r[1]) < 0.99  # really a crop
+    page.key("Escape")  # leave crop mode, back to grid + loupe (no reload)
+    expect(page.page.locator("#crop-ui")).to_be_hidden()
+    cell = page.page.locator('.cell[title="landscape.jpg"]')
+    expect(cell.locator(".badge.crop")).to_have_count(1)
+    expect(cell.locator(".cropwrap")).to_have_count(1)
+    box = cell.locator(".cropwrap").bounding_box()
+    assert abs(box["width"] / box["height"] - 1.0) < 0.08  # a 1:1 crop of a 3:2 photo
+    lw = page.page.locator("#loupe-crop")
+    expect(lw).to_be_visible()
+    expect(page.page.locator("#loupe")).to_be_hidden()
+    page.page.wait_for_function(
+        "() => { const b = document.querySelector('#loupe-crop .cropwrap').getBoundingClientRect(); return b.width > 20 && Math.abs(b.width / b.height - 1) < 0.08; }",
+        timeout=10000,
+    )
+
+
+def test_denoise_and_the_big_loupe_with_a_crop(page):
+    """D (denoise) in the detail panel shows through the crop; the Space loupe shows the full frame and says so."""
+    iid = open_crop(page, "landscape.jpg")
+    page.page.click('#crop-ratios button[data-ratio="1:1"]')
+    settle(page)
+    page.page.click("#crop-accept")
+    expect(page.page.locator("#toast")).to_contain_text("Crop v1 saved", timeout=15000)
+    assert iid
+    page.key("Escape")
+    expect(page.page.locator("#crop-ui")).to_be_hidden()
+    expect(page.page.locator("#loupe-crop")).to_be_visible()
+    assert "/api/preview/" in page.page.locator("#loupe-crop img").get_attribute("src")
+    page.page.click("#btn-dn-main")
+    page.page.wait_for_function("() => (document.querySelector('#loupe-crop img').getAttribute('src') || '').includes('/api/denoise/')", timeout=15000)
+    expect(page.page.locator("#loupe-crop")).to_be_visible()
+    page.page.click("#btn-dn-main")
+    page.page.wait_for_function("() => (document.querySelector('#loupe-crop img').getAttribute('src') || '').includes('/api/preview/')", timeout=15000)
+    page.key(" ")
+    expect(page.page.locator("#overlay-loupe")).to_be_visible()
+    expect(page.page.locator("#lz-name")).to_contain_text("full frame")

@@ -937,7 +937,8 @@ ShotZoom.toolbar($("lz-zoom"), loupeGroup);
 if (window.ShotDenoise) window.ShotDenoise.attach(loupeGroup, { host: $("lz-denoise"), enabled: () => !cropOn() });
 function showLoupe(id) {
   const im = S.byId.get(id);
-  $("lz-name").textContent = im ? im.rel : "";
+  const cropped = im && window.ShotCrop && window.ShotCrop.badge(im);
+  $("lz-name").textContent = im ? im.rel + (cropped ? "   ⧉ cropped: the full frame is shown here" : "") : "";
   loupeView.setImage(id);
 }
 $("lz-close").addEventListener("click", () => { $("overlay-loupe").hidden = true; });
