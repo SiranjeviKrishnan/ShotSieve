@@ -22,7 +22,16 @@ LABELS = CROP / "crop_labels.json"
 SHA = CROP / "crop_labels.sha256"
 RESULT = CROP / "heldout_result.json"
 
+# Harness v3, FROZEN before held-out #3 is labelled (Review #13 n3); recorded in docs/TASKS.md.
+HARNESS_V3_SHA = "d1e88ac42443dc720254140bda128654a9bbf97338a1e3e992cb703fbbbbd2de"
+
 pytestmark = pytest.mark.models
+
+
+def test_harness_v3_is_frozen():
+    assert hashlib.sha256((ce.ROOT / "tests" / "crop_eval.py").read_bytes()).hexdigest() == (
+        HARNESS_V3_SHA
+    )
 
 
 def _manifest():

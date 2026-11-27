@@ -6,6 +6,17 @@ file as displayed): `{image: {w, h, subjects: [{kind, box_px, must}], horizon_y_
 exactly as the UI does (smallest detected box containing the point; a face linked to a person
 selects the person; empty space = point prompt).
 
+Harness v3 (Review #13 n3, FROZEN by sha256 in TASKS.md before held-out #3 is labelled; the v2
+file is kept as `crop_eval_v2.py`, the harness held-out #2 was scored with). Changes against v2:
+the stranger-cut pairs are listed (`stranger_cut_pairs`); point prompts are split into objects 3
+%..`PT_MAX_AREA` of the frame (in range) and above it; the ship gate is `point_contains_rate`
+(>= 95 %, in-range objects): for every ratio at which the object alone fits, the top-1 crop of
+the point-selected object holds >= 98 % of it OR carries a cut/fit warning (the "or flagged" of
+Review #13). The region-level containment (`point_region_contains`) and the IoU >= 0.5 rate for
+in-range objects are REPORTED quality targets (`QUALITY_TARGETS`, not in `verdicts`);
+`false_alarm_rate` = pairs whose top-1 contains every must-keep (>= 98 %) yet carries a cut/fit
+warning.
+
 Harness v2 (Review #12 m6, FROZEN by sha256 in TASKS.md before any new label was written):
 (i) the click lands inside the intended subject but outside every SMALLER labelled subject nested in
 it (the body, not the face, of a bust); (ii) misses are counted as SILENT (top-1 leaves a must-keep
@@ -19,6 +30,7 @@ import json
 from pathlib import Path
 
 from shotsieve.config import Settings
+from shotsieve.models.patch_features import PT_MAX_AREA
 from shotsieve.pipeline import crop as pcrop
 from shotsieve.pipeline import crop_geom as g
 from shotsieve.pipeline.cache import Cache
@@ -201,7 +213,11 @@ def evaluate(env: Env, names: list[str], labels: dict) -> dict:
           "infeasible": 0, "infeasible_flagged": 0, "alt_free_pairs": 0, "stranger_cut_top1": 0,
           "ref_cases": 0, "ref_best_ok": 0, "ref_iou_top1": [], "ref_iou_centre": [],
           "person_total": 0, "person_found": 0, "click_total": 0, "click_ok": 0,
-          "point_total": 0, "point_ok": 0, "fails": []}  # fmt: skip
+          "point_total": 0, "point_ok": 0, "point_region_contains": 0, "point_pairs": 0,
+          "point_pairs_safe": 0, "point_in_range": 0,
+          "point_in_range_iou_ok": 0, "point_big": 0, "point_big_iou_ok": 0,
+          "good_pairs": 0, "false_alarms": 0, "stranger_cut_pairs": [],
+          "false_alarm_pairs": [], "fails": []}  # fmt: skip
     for name in names:
         lab = labels[name]
         w, h = lab["w"], lab["h"]
@@ -223,6 +239,11 @@ def evaluate(env: Env, names: list[str], labels: dict) -> dict:
             flagged = bool(res.infeasible) or any(
                 w in FLAG_WARNINGS for w in res.candidates[0].warnings
             )
+            if good:
+                st["good_pairs"] += 1
+                if flagged:
+                    st["false_alarms"] += 1
+                    st["false_alarm_pairs"].append(f"{name} {ratio}")
             if not good:  # a cut of a must-keep, feasible or not: it needs a warning
                 st["cut_pairs"] += 1
                 st["cut_flagged"] += flagged
@@ -251,6 +272,8 @@ def evaluate(env: Env, names: list[str], labels: dict) -> dict:
             if strangers and any(not cut(c.rect) for c in res.candidates):
                 st["alt_free_pairs"] += 1
                 st["stranger_cut_top1"] += cut(top)
+                if cut(top):
+                    st["stranger_cut_pairs"].append(f"{name} {ratio}")
         # reference crops (4:5 and 16:9 exactly as given, not image-oriented)
         for rt, ref in (lab.get("reference_px") or {}).items():
             rb = norm_box(ref, w, h)
@@ -280,7 +303,23 @@ def evaluate(env: Env, names: list[str], labels: dict) -> dict:
                 px, py = click_point(b, [x[1] for x in subs])
                 pt = pcrop.point_subject(env.folder, env.cache, env.ids[p], p, px, py, env.settings)
                 st["point_total"] += 1
-                st["point_ok"] += iou(pt.box, b) >= 0.5
+                hit = iou(pt.box, b) >= 0.5
+                st["point_ok"] += hit
+                if (b[2] - b[0]) * (b[3] - b[1]) <= PT_MAX_AREA:
+                    st["point_in_range"] += 1
+                    st["point_in_range_iou_ok"] += hit
+                    st["point_region_contains"] += inside_frac(Rect(*pt.box), b) >= 0.98
+                    for ratio in RATIOS:  # pair level: contained or flagged
+                        if not feasible([b], ratio, fw, fh):
+                            continue
+                        res = env.suggest(name, [pt], [pt], ratio)
+                        top = res.candidates[0]
+                        st["point_pairs"] += 1
+                        st["point_pairs_safe"] += inside_frac(top.rect, b) >= 0.98 or bool(
+                            res.infeasible) or any(x in FLAG_WARNINGS for x in top.warnings)
+                else:
+                    st["point_big"] += 1
+                    st["point_big_iou_ok"] += hit
     def rate(a: str, b: str) -> float:
         return st[a] / st[b] if st[b] else float("nan")
 
@@ -302,7 +341,11 @@ def evaluate(env: Env, names: list[str], labels: dict) -> dict:
     )  # top-1 minus centre crop, mean IoU against the labelled reference crops  # fmt: skip
     st["person_recall"] = rate("person_found", "person_total")
     st["click_rate"] = rate("click_ok", "click_total")
-    st["point_rate"] = rate("point_ok", "point_total")
+    st["point_rate"] = rate("point_ok", "point_total")  # v2 definition, kept for comparison
+    st["point_contains_rate"] = rate("point_pairs_safe", "point_pairs")
+    st["point_region_contains_rate"] = rate("point_region_contains", "point_in_range")
+    st["point_iou_rate"] = rate("point_in_range_iou_ok", "point_in_range")  # 3 %..PT_MAX_AREA
+    st["false_alarm_rate"] = rate("false_alarms", "good_pairs")
     return st
 
 
@@ -310,7 +353,12 @@ ACCEPT = {
     "containment": (">=", 0.95), "no_cut_without_warning": ("==", 1.0), "face_cut": ("==", 0),
     "stranger_cut_rate": ("<=", 0.10), "ref_best_rate": (">=", 0.70), "ref_gap": (">=", -0.01),
     "contain_gain": (">=", 0.05), "person_recall": (">=", 0.85), "click_rate": (">=", 1.0),
-    "point_rate": (">=", 0.70),
+    "point_contains_rate": (">=", 0.95),
+}  # fmt: skip
+# Reported, not a ship gate (Review #13): IoU >= 0.5 for in-range point objects. No target on
+# `false_alarm_rate`; above 25 % the warnings turn into noise and the reviewer is told.
+QUALITY_TARGETS = {
+    "point_iou_rate": (">=", 0.70), "point_region_contains_rate": (">=", 0.95),
 }  # fmt: skip
 # `stranger_cut_rate` only counts with >= 20 qualifying pairs (`stranger_pairs`); `ref_gap` and
 # `contain_gain` are the Review #12 replacement for the ill-posed "+0.10 IoU over the centre crop".

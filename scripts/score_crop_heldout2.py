@@ -1,7 +1,7 @@
 """Score the independent T22 crop held-out set (tests/fixtures/crop2) EXACTLY ONCE.
 
 Refuses to run if tests/fixtures/crop2_heldout_result.json already exists. Verifies the label and
-harness sha256 first, calls the frozen `tests/crop_eval.py` unchanged, and records everything."""
+harness sha256 first, calls the frozen `tests/crop_eval_v2.py` unchanged, and records everything."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from tests import crop_eval as ce  # noqa: E402
+from tests import crop_eval_v2 as ce  # noqa: E402
 
 from shotsieve.config import Settings  # noqa: E402
 
@@ -44,7 +44,7 @@ def main() -> None:
         sys.exit("held-out #2 already scored: refusing to score again")
     lab_sha = sha(CROP2 / "crop_labels.json")
     assert lab_sha == (CROP2 / "crop_labels.sha256").read_text().split()[0], "labels changed"
-    assert sha(ROOT / "tests" / "crop_eval.py") == HARNESS_SHA, "harness changed"
+    assert sha(ROOT / "tests" / "crop_eval_v2.py") == HARNESS_SHA, "harness changed"
     labels = json.loads((CROP2 / "crop_labels.json").read_text())
     with tempfile.TemporaryDirectory() as td:
         f = Path(td) / "shoot"

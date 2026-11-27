@@ -913,6 +913,7 @@ LARGE_MARK = "## T21 10k-frame shoot"
 P4_MARK = "## Phase 4 checks"
 P5_MARK = "## T22 subject-aware crop"
 CROP_RSS_LOADED_MB = 300
+CROP_RSS_LOADED_ANY_MB = 400  # any load cycle (plateau + reload; Review #13 n4)
 CROP_RSS_IDLE_MB = 400  # retained after unload (Review #12 ruling; macOS keeps the ORT heap)
 
 
@@ -1196,7 +1197,7 @@ def _crop_child(folder: Path) -> dict:
     for p in imgs:  # previews cached first (the budget assumes `/api/preview` was served)
         pcrop.preview_rgb(folder, ids[str(p)], str(p))
     base = proc.memory_info().rss / 1e6
-    loaded, idle_cycles, first_s = base, [], 0.0
+    loaded, loaded_first, idle_cycles, first_s = base, base, [], 0.0
     for cycle in range(CROP_CYCLES):
         with c._lock:  # the parent already filled the cache: every detection must be a cold one
             c._con.execute("DELETE FROM subjects")
@@ -1209,11 +1210,13 @@ def _crop_child(folder: Path) -> dict:
             pcrop.detect_subjects(folder, c, ids[str(p)], str(p), settings)
             pcrop.point_subject(folder, c, ids[str(p)], str(p), 0.5, 0.5, settings)
             loaded = max(loaded, proc.memory_info().rss / 1e6)
+        if cycle == 0:
+            loaded_first = loaded
         time.sleep(settings.crop_idle_unload_s + 4)
         gc.collect()
         idle_cycles.append(proc.memory_info().rss / 1e6)
     c.close()
-    return {"base_mb": base, "loaded_mb": loaded, "idle_mb": idle_cycles[-1],
+    return {"base_mb": base, "loaded_mb": loaded, "loaded_first_mb": loaded_first, "idle_mb": idle_cycles[-1],
             "idle_cycles_mb": idle_cycles, "first_detect_s": first_s}  # fmt: skip
 
 
@@ -1281,6 +1284,7 @@ def crop_lines(t: dict | None, cull_imgs_s: float, base_cull: float | None = Non
     if not t:
         return []
     d_loaded = t["loaded_mb"] - t["base_mb"]
+    d_loaded_first = t.get("loaded_first_mb", t["loaded_mb"]) - t["base_mb"]
     cyc = t.get("idle_cycles_mb") or [t["idle_mb"]]
     d_idle_all = [x - t["base_mb"] for x in cyc]
     growth = (cyc[-1] - cyc[-2]) if len(cyc) > 1 else 0.0
@@ -1291,7 +1295,8 @@ def crop_lines(t: dict | None, cull_imgs_s: float, base_cull: float | None = Non
         ("suggest warm p50 / p95 (3 alternatives, 5 ratios)", f"{t['suggest_p50_ms']:.0f} / {t['suggest_p95_ms']:.0f} ms", "p95 <= 60 ms", t["suggest_p95_ms"] <= 60),
         ("`crop detect` cold throughput", f"{t['detect_img_s']:.1f} img/s", ">= 6", t["detect_img_s"] >= 6),
         ("`crop apply` warm throughput (suggest + accept, no XMP)", f"{t['apply_img_s']:.0f} img/s", ">= 30", t["apply_img_s"] >= 30),
-        ("RSS with the sessions loaded", f"+{d_loaded:.0f} MB", f"<= +{CROP_RSS_LOADED_MB} MB", d_loaded <= CROP_RSS_LOADED_MB),
+        ("RSS loaded, first cycle", f"+{d_loaded_first:.0f} MB", f"<= +{CROP_RSS_LOADED_MB} MB", d_loaded_first <= CROP_RSS_LOADED_MB),
+        ("RSS loaded, any cycle", f"+{d_loaded:.0f} MB", f"<= +{CROP_RSS_LOADED_ANY_MB} MB", d_loaded <= CROP_RSS_LOADED_ANY_MB),
         (f"RSS retained after idle unload, worst of {len(cyc)} cycles", "+" + ", +".join(f"{x - t['base_mb']:.0f}" for x in cyc) + " MB", f"<= +{CROP_RSS_IDLE_MB} MB", max(d_idle_all) <= CROP_RSS_IDLE_MB),
         ("retained RSS stable (last two cycles)", f"{growth:+.0f} MB", f"<= {CROP_RSS_GROWTH_MB} MB", growth <= CROP_RSS_GROWTH_MB),
         ("whole-process peak (cull + indexer + query + OCR + T15-T17 + crop, one process)", "n/a" if whole_peak is None else f"{whole_peak:.0f} MB", f"<= {CROP_PEAK_MB} MB", None if whole_peak is None else whole_peak <= CROP_PEAK_MB),

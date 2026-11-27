@@ -1,7 +1,7 @@
 """T22 acceptance held-out #2 (`tests/fixtures/crop2`, independent labeller, scored ONCE).
 
 The result was recorded by `scripts/score_crop_heldout2.py` in
-`tests/fixtures/crop2_heldout_result.json` with the frozen harness `tests/crop_eval.py`. This set is
+`tests/fixtures/crop2_heldout_result.json` with harness `tests/crop_eval_v2.py`. This set is
 now BURNED: no retuning on it. These tests verify both shas and compare the RECORDED numbers with
 the Review #12 targets. Targets MISSED on the recorded run are listed in `RECORDED_MISSES` and
 pinned as floors (a recorded miss, not a pass); they must not silently get worse."""
@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from tests import crop_eval as ce
+from tests import crop_eval_v2 as ce  # the frozen v2 harness (the recorded run used it)
 
 pytestmark = pytest.mark.models
 
@@ -45,7 +45,7 @@ def _result() -> dict:
 def test_labels_and_harness_are_frozen():
     assert _sha(CROP2 / "crop_labels.json") == LABELS_SHA
     assert (CROP2 / "crop_labels.sha256").read_text().split()[0] == LABELS_SHA
-    assert _sha(ROOT / "tests" / "crop_eval.py") == HARNESS_SHA
+    assert _sha(ROOT / "tests" / "crop_eval_v2.py") == HARNESS_SHA
 
 
 def test_recorded_result_belongs_to_these_labels_and_harness():
