@@ -174,6 +174,10 @@ def test_pick_subjects_accept_reset_on_a_multi_person_photo(browser, srv, size):
         st = api_crop(ui, iid)
         assert st["current"]["version"] == 1 and st["current"]["rect"]
         assert ui.image("group_03.jpg")["crop"] == pytest.approx(st["current"]["rect"])
+        expect(pg.locator("#crop-ui")).to_be_hidden()  # Done leaves crop mode
+        ui.key("r")  # reopen on the saved crop
+        expect(pg.locator("#crop-ui")).to_be_visible()
+        settle(ui)
         pg.click("#crop-reset")
         expect(pg.locator("#toast")).to_contain_text("Crop reset (v2)", timeout=15000)
         expect(pg.locator("#crop-box")).to_be_hidden()

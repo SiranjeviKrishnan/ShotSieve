@@ -1,5 +1,5 @@
 /* ShotSieve crop mode (T22): subject-aware crop suggestions. Vanilla JS, no build step.
-   Opens inside the full-screen loupe (R). The whole frame is always shown; the crop is an overlay.
+   Opens inside the full-screen loupe (R). While editing the whole frame is shown with the crop as an overlay; Done (Enter) applies and leaves, and the photo then shows cropped.
    Everything the user sees is client-side except suggestions (/api/crop/*). */
 "use strict";
 
@@ -183,7 +183,17 @@
     $("crop-detector").hidden = !!C.subj.detector;
     setMsg(C.subj.detector ? "" : "Only faces and saliency are available without the object detector.");
     draw();
-    schedule(0);
+    const cur = C.info && C.info.current;
+    if (cur && cur.rect) {
+      // Re-entering: the full frame with the saved crop as the overlay, ready to adjust (no new suggestion replaces it).
+      C.rect = cur.rect.slice();
+      C.source = cur.source === "lightroom" ? "manual" : (cur.source || "manual");
+      C.resolved = cur.ratio || "free";
+      C.cands = []; renderCands();
+      draw();
+      markChips();
+      $("crop-ui").dataset.busy = "0";
+    } else schedule(0);
   }
   function closeOtherOverlays() {
     document.querySelectorAll(".overlay").forEach((o) => { if (o.id !== "overlay-loupe") o.hidden = true; });
@@ -665,7 +675,8 @@
     };
     try {
       const r = await api(`/api/crop/${C.id}/accept`, { method: "POST", body });
-      applyVersion(r);
+      await applyVersion(r);
+      close();   // Done: leave crop mode; the loupe and the grid show the cropped photo
       toast(writeText(r), 6000);
     } catch (e) { toast("Crop not saved: " + e.message, 7000); }
   }

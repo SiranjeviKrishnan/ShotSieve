@@ -595,3 +595,4 @@ html.native .browser-only { display: none !important; }
 .pv-cm .pv-opt { align-items: center; gap: 8px; justify-content: flex-start; }
 .pv-cm .pv-opt img { border-radius: 4px; object-fit: cover; flex: none; }
 .pv-cm .pv-opt .muted { margin-left: auto; }
+#crop-accept { font-size: 15px; font-weight: 600; padding: 9px 18px; min-width: 150px; }

@@ -36,9 +36,11 @@ are already in use).
   suspended while crop mode is open).
 
 ## 2. UX (loupe crop mode)
-Entry: **R**, or a "Crop" button in the detail panel → opens the full-screen loupe (`#overlay-loupe`) in crop mode. The **full
-frame is always shown**; the crop is an overlay (outside darkened 55 %, rule-of-thirds grid inside, 8 handles). Re-cropping always
-starts from the full frame with the current crop drawn on it.
+Entry: **R**, or a "Crop" button in the detail panel → opens the full-screen loupe (`#overlay-loupe`) in crop mode. While you
+edit, the **full frame is shown**; the crop is an overlay (outside darkened 55 %, rule-of-thirds grid inside, 8 handles). This holds
+only while editing: **Done leaves crop mode and the photo then shows cropped** (loupe and grid, with the badge). Re-entering (R)
+shows the full frame with the saved crop as the overlay, ready to adjust (no new suggestion replaces it until a selection, ratio or
+flip changes).
 
 - **Subjects layer** (SVG over the image): every detected subject as a thin dashed box with a small label (`face`, `person`, `dog`…);
   hover highlights. Selected subjects: solid accent box + number badge.
@@ -59,7 +61,7 @@ starts from the full frame with the current crop drawn on it.
 - **Suggestion**: runs automatically on entry and on every selection/ratio/flip change (debounced 150 ms; stale responses dropped by
   a request counter). Shows the top suggestion as the crop overlay and **up to 3 alternatives** as a strip of mini previews
   ("1 · 2 · 3", keys `[` / `]` cycle); each shows its warnings (e.g. "subjects don't fit at 9:16 — widest possible shown").
-- **Accept** (Enter / button) → stores a new crop version, writes XMP per §5, toast with the write outcome. **Reject** (Backspace /
+- **Done / Apply crop** (Enter / the prominent button, formerly "Accept") → stores a new crop version, writes XMP per §5 (RAW sidecar right away, via the automatic XMP of T23g), toast with the write outcome, **and leaves crop mode** so the loupe and grid show the cropped photo. **Esc** (with nothing selected) leaves without saving. Apply to burst uses the overlay shown, so use it before Done. **Reject** (Backspace /
   button) → dismisses the suggestion; the image keeps its *previous* crop state (none or the last accepted); logs a reject event.
 - **Adjust**: drag inside the crop = move; handles = resize, ratio-locked unless `Free` (Shift while dragging temporarily unlocks →
   ratio switches to `Free`). Live red outline + warning if a selected subject leaves the crop. Accepting an adjusted crop records
@@ -68,7 +70,7 @@ starts from the full frame with the current crop drawn on it.
   (time, ratio, source) with **Restore**. Nothing is ever deleted.
 - **Show crops** toggle in the toolbar (default on): grid thumbs and the loupe preview show the cropped view client-side (CSS: a
   wrapper with `overflow:hidden` + percentage-positioned `<img>`; **not** `object-view-box`, which Safari lacks). Cropped images get a
-  small ⧉ badge. Off = full frames everywhere. Denoise (D) in the detail panel shows through the crop. The zoom loupe (Space) always shows the full frame, because it exists to inspect pixels; its title says so ("⧉ cropped: the full frame is shown here"); crop mode itself also shows the full frame with the overlay.
+  small ⧉ badge. Off = full frames everywhere. Denoise (D) in the detail panel shows through the crop. The zoom loupe (Space) always shows the full frame, because it exists to inspect pixels; its title says so ("⧉ cropped: the full frame is shown here"); crop mode itself shows the full frame with the overlay while editing.
 - **Apply to burst**: button "Apply to burst (N)" → transfers the accepted crop to the other frames of the same `burst_id` (§3.6);
   results arrive as *pending suggestions* in a filmstrip with "Accept all" / per-frame accept/reject. Never auto-accepted.
 - Works with mouse and trackpad via Pointer Events; UI fits at 1280×800; no console errors. Video virtual items (`path#t=`) have the
@@ -193,6 +195,7 @@ from the decoded header; DNG from `DefaultCropSize` when present. Given the chos
 `parse_ratio("4:5" | "1.91:1" | "original" | "free")`; numbers > 0, ≤ 2 decimals, max/min ≤ 4; else `ValueError` → HTTP 422 / CLI exit 2.
 
 ## 5. Non-destructive storage and XMP (`io/crs.py` additions)
+- JPEG/HEIC today (until decided otherwise): Done stores the crop in cull.db only (shown cropped in ShotSieve, ⧉ badge) and warns that Lightroom ignores sidecars for these formats; a Lightroom import of the original shows the full frame. Only `--embed-copies` / `write: embed` produces a file Lightroom can read the crop from.
 - **Pixels are never modified.** The crop lives in cull.db (versions) and optionally in XMP as `crs:Crop*`. The full frame is always
   recoverable: Reset writes a new version, and the XMP is set back to LR's no-crop defaults.
 - `CROP_KEYS = ("HasCrop", "CropTop", "CropLeft", "CropBottom", "CropRight", "CropAngle", "CropConstrainToWarp")`.

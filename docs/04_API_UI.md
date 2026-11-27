@@ -93,7 +93,7 @@ not matching the ratio (> 1 px) / unknown subject 422.
   `POST .../restore {version}` (a new version copying the old one). Versions are append-only.
 - `POST /api/crop/burst {id, ids?, rect, ratio, subjects, points, select_modes}` -> `{job_id}` (kind `crop_burst`, one-job lock; `result.results[{id, rect,
   rect_px, status: suggested|needs_selection}]`: proposals only); `POST /api/crop/accept_many {items[{id, rect, ratio}]}`.
-- `/api/shoot` images carry `crop: [x0,y0,x1,y1] | null`. UI: R opens crop mode in the loupe (subject boxes, click / Shift-click / Option-click, point prompt,
+- `/api/shoot` images carry `crop: [x0,y0,x1,y1] | null`. UI: **Apply crop (Done, Enter) saves the crop and leaves crop mode**: the loupe and grid show the cropped photo at once (badge ⧉); R reopens on the full frame with the saved crop as the overlay; Esc leaves without saving; Reset stays in crop mode. R opens crop mode in the loupe (subject boxes, click / Shift-click / Option-click, point prompt,
   ratio chips + custom W:H + Flip (X), 3 alternatives (`[` `]`), Enter accepts, Backspace rejects, drag handles ratio-locked, Reset, History + Restore,
   "show crops" toggle, Apply to burst).
 

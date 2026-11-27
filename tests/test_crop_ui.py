@@ -245,6 +245,9 @@ def test_accept_reject_reset_restore_history_badges_and_show_crops_toggle(page):
     assert st["current"]["version"] == 1 and st["current"]["source"] == "ai"
     assert 'crs:HasCrop="True"' in (page.srv.folder / "frame.xmp").read_text()
     assert page.image("frame.pef")["crop"] == pytest.approx(st["current"]["rect"])
+    expect(page.page.locator("#crop-ui")).to_be_hidden()  # Done leaves crop mode
+    page.key("r")
+    settle(page)
     # reject keeps the saved crop
     page.page.click('#crop-ratios button[data-ratio="1:1"]')
     settle(page)
@@ -274,6 +277,9 @@ def test_accept_reject_reset_restore_history_badges_and_show_crops_toggle(page):
     settle(page)
     page.page.click("#crop-accept")
     expect(page.page.locator("#toast")).to_contain_text("Crop v2 saved", timeout=15000)
+    expect(page.page.locator("#crop-ui")).to_be_hidden()  # Done leaves crop mode
+    page.key("r")
+    settle(page)
     page.page.click("#crop-reset")
     expect(page.page.locator("#toast")).to_contain_text("Crop reset (v3)", timeout=15000)
     expect(page.page.locator("#crop-box")).to_be_hidden()  # the full frame is shown
@@ -338,9 +344,7 @@ def test_apply_to_burst_gives_proposals_that_are_accepted_per_frame_or_all(page)
     assert "Apply to burst (2)" in page.page.inner_text("#crop-burst-btn")
     page.page.click('#crop-ratios button[data-ratio="1:1"]')
     settle(page)
-    page.key("Enter")
-    expect(page.page.locator("#toast")).to_contain_text("Crop v1 saved", timeout=15000)
-    page.page.click("#crop-burst-btn")
+    page.page.click("#crop-burst-btn")  # transfers the overlay shown (use it before Done)
     page.page.wait_for_selector("#crop-burst .burst-item", timeout=60000)
     items = page.page.locator("#crop-burst .burst-item")
     assert items.count() == 2
@@ -415,3 +419,54 @@ def test_denoise_and_the_big_loupe_with_a_crop(page):
     page.key(" ")
     expect(page.page.locator("#overlay-loupe")).to_be_visible()
     expect(page.page.locator("#lz-name")).to_contain_text("full frame")
+
+
+def test_done_applies_the_crop_leaves_crop_mode_and_reopens_on_the_saved_crop(page):
+    """Done (Enter or the button) is a normal crop: crop mode closes, the photo shows cropped in the
+    loupe and the grid with the badge, the RAW sidecar carries the crop, R reopens on the full frame
+    with the saved crop as the overlay, Esc cancels without saving."""
+    iid = open_crop(page, "frame.pef")
+    expect(page.page.locator("#crop-accept")).to_contain_text("Apply crop")
+    page.page.click('#crop-ratios button[data-ratio="1:1"]')
+    settle(page)
+    shown = rect(page)
+    page.page.click("#crop-accept")
+    expect(page.page.locator("#crop-ui")).to_be_hidden(timeout=15000)  # crop mode is left
+    expect(page.page.locator("#toast")).to_contain_text("Crop v1 saved", timeout=15000)
+    st = page.srv.get(f"/api/crop/{iid}?folder={page.srv.folder}")
+    assert st["current"]["rect"] == pytest.approx(shown, abs=1e-6)
+    cell = page.page.locator('.cell[title="frame.pef"]')
+    expect(cell.locator(".badge.crop")).to_have_count(1)
+    expect(cell.locator(".cropwrap")).to_have_count(1)
+    expect(page.page.locator("#loupe-crop")).to_be_visible()
+    # the RAW sidecar has the crop (written right away, no extra step)
+    side = page.srv.folder / "frame.xmp"
+    for _ in range(40):
+        if side.exists() and 'crs:HasCrop="True"' in side.read_text():
+            break
+        page.page.wait_for_timeout(250)
+    xmp = side.read_text()
+    assert 'crs:HasCrop="True"' in xmp
+    for k in ("CropTop", "CropLeft", "CropBottom", "CropRight"):
+        assert f"crs:{k}=" in xmp
+    # R: the full frame with the saved crop as the overlay (no new suggestion replaces it)
+    page.key("r")
+    expect(page.page.locator("#crop-ui")).to_be_visible()
+    settle(page)
+    page.page.wait_for_selector("#crop-box:not([hidden])")
+    assert rect(page) == pytest.approx(shown, abs=1e-4)
+    # Esc cancels: nothing new is saved
+    page.page.click('#crop-ratios button[data-ratio="16:9"]')
+    settle(page)
+    page.key("Escape")
+    page.key("Escape") if page.page.locator("#crop-ui").is_visible() else None
+    expect(page.page.locator("#crop-ui")).to_be_hidden()
+    assert [h["version"] for h in page.srv.get(f"/api/crop/{iid}?folder={page.srv.folder}")["history"]] == [1]
+    # Enter applies and leaves as well
+    page.key("r")
+    settle(page)
+    page.page.click('#crop-ratios button[data-ratio="4:5"]')
+    settle(page)
+    page.key("Enter")
+    expect(page.page.locator("#crop-ui")).to_be_hidden(timeout=15000)
+    assert [h["version"] for h in page.srv.get(f"/api/crop/{iid}?folder={page.srv.folder}")["history"]] == [1, 2]
