@@ -319,6 +319,7 @@ def build_shoot(folder: Path, settings: Settings) -> dict[str, Any]:
         for ep, er in c.get_edits().items():
             edit_flags[ep] = bool((er["confidence"] or {}).get("needs_edit"))
         crops = c.crops_current_all()  # T22: current crop per image id (one indexed query)
+        taken = c.capture_times()  # T28: offset-corrected EXIF capture time (date filter)
     images, groups = [], []
     counts = {d: 0 for d in DECISIONS}
     n_audit = n_audit_pending = 0
@@ -348,6 +349,7 @@ def build_shoot(folder: Path, settings: Settings) -> dict[str, Any]:
                     "lr": bool(ovr and ovr.get("note") == "lrcat"),
                     "edit": None if p not in edit_flags else {"needs_edit": edit_flags[p]},
                     "crop": crops.get(ids[p]),
+                    "taken": taken.get(p),
                     "duplicate_of": (
                         {"image_id": ids[best], "name": best_name}
                         if p != best and {"duplicate", "duplicate_tie"} & set(row["reasons"])

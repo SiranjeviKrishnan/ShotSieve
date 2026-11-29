@@ -88,3 +88,14 @@
 #ctx-menu .ctx-stars button.on { border-color: var(--accent); background: var(--pressed); }
 #ctx-menu .lp-dot { width: 18px; height: 18px; min-height: 18px; padding: 0; border-radius: 50%; background: var(--c); border: 2px solid var(--line); }
 #ctx-menu .lp-dot.on { border-color: var(--text); }
+
+/* T28: date popover */
+.fb-date-pop { width: 300px; }
+.fb-drow { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.fb-drow label { width: 34px; color: var(--muted); font-size: 12px; }
+.fb-drow input { min-height: 26px; font-size: 12px; color-scheme: light dark; }
+.fb-drow input[type="date"] { flex: 1 1 auto; min-width: 0; }
+.fb-drow input[type="time"] { width: 92px; }
+.fb-dfoot { justify-content: flex-end; margin: 8px 0 0; }
+.fb-date-pop .note { margin: 2px 0 8px; font-size: 11px; color: var(--muted); }
+.fb-date-pop .note.fb-warn { color: var(--text); }

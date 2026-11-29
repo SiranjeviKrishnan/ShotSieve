@@ -1041,6 +1041,18 @@ class Cache:
         offsets = offsets_from_meta(self.get_clock_offsets())
         return {c.path: adjust(c.ts, c.serial, offsets) for c in self.clock_inputs()}
 
+    def capture_times(self) -> dict[str, float]:
+        """Offset-corrected capture time (epoch s, local clock) per path, only where the time
+        comes from EXIF (DateTimeOriginal + SubSec); a file-mtime fallback is not a capture time."""
+        from shotsieve.grouping.clock import adjust, offsets_from_meta
+
+        offsets = offsets_from_meta(self.get_clock_offsets())
+        out: dict[str, float] = {}
+        for c in self.clock_inputs():
+            if c.ts_source == "exif":
+                out[c.path] = adjust(c.ts, c.serial, offsets)  # type: ignore[assignment]
+        return out
+
     # ---- search index (SigLIP2 embeddings, sqlite-vec) ---------------------------------------
     def _vec_ready(self) -> bool:
         """Load sqlite-vec once per connection and create the vec0 table; False -> numpy path."""

@@ -9,6 +9,7 @@ import json
 import shutil
 import time
 import urllib.request
+from datetime import datetime
 from pathlib import Path
 
 import numpy as np
@@ -38,6 +39,18 @@ def post(srv, path, body):
     )
     with urllib.request.urlopen(req, timeout=30) as r:
         return json.loads(r.read())
+
+
+def taken_ts(i: int) -> float:
+    """T28 capture times: t00-t03 on 1 May 10:00-10:03, t04-t07 on 2 May 09:00-09:03, t08-t09 on
+    3 May 08:00-08:01; t10 and t11 have only a file time (no capture date)."""
+    if i < 4:
+        return datetime(2026, 5, 1, 10, i).timestamp()
+    if i < 8:
+        return datetime(2026, 5, 2, 9, i - 4).timestamp()
+    if i < 10:
+        return datetime(2026, 5, 3, 8, i - 8).timestamp()
+    return datetime(2026, 6, 1, 12, i - 10).timestamp()
 
 
 def dims(i: int) -> tuple[int, int]:
@@ -76,7 +89,7 @@ def fshoot(tmp_path_factory, shoot_dir) -> Path:
             w, h = dims(i)
             st = p.stat()
             c.put(str(p), st.st_size, st.st_mtime_ns, CachedImage(
-                ImageMeta(timestamp=1.0 + i, make=make, model=model), RawFeatures(width=w, height=h),
+                ImageMeta(timestamp=taken_ts(i), ts_source="mtime" if i >= 10 else "exif", make=make, model=model), RawFeatures(width=w, height=h),
                 np.zeros(384, np.float32), np.zeros((0, 128), np.float32)))
         c.commit()
         c.set_override(str(f / "t00.jpg"), "keep", 1.0, "ui", 3)
@@ -497,3 +510,70 @@ def test_filtering_10k_images_is_fast(ui):
     }""")
     assert ms[0] < 100, ms
     assert ms[1] > 0
+
+
+# ---- T28 date filter ---------------------------------------------------------------------------
+
+
+def open_date(ui):
+    ui.page.click("#fb-date")
+    ui.page.wait_for_selector("#fb-datepop:not([hidden]) #fd-from")
+
+
+def set_date(ui, frm=None, to=None, tfrom=None, tto=None):
+    p = ui.page
+    for sel, v in (("#fd-from", frm), ("#fd-to", to), ("#fd-tfrom", tfrom), ("#fd-tto", tto)):
+        if v is not None:
+            p.fill(sel, v)
+            p.wait_for_selector(sel)
+
+
+def test_date_filter_range_chip_count_and_grid(ui):
+    p = ui.page
+    open_date(ui)
+    assert p.input_value("#fd-from") == "2026-05-01" and p.input_value("#fd-to") == "2026-05-03"  # shoot bounds
+    set_date(ui, frm="2026-05-02", to="2026-05-02")
+    wait_count(ui, 6)  # 4 photos of 2 May + the 2 undated
+    assert p.locator(".cell").count() == 6
+    chip = p.locator(".fb-chip", has_text="Date:")
+    expect(chip).to_have_count(1)
+    assert "2026" in chip.inner_text() and "2" in chip.inner_text()
+    expect(p.locator("#fb-date")).to_have_class("fb-btn on")
+    p.click("#fd-undated")  # off: only photos with a date inside the range
+    wait_count(ui, 4)
+    p.click("#fd-undated")
+    wait_count(ui, 6)
+
+
+def test_date_filter_time_range_inclusive_and_and_with_other_filters(ui):
+    p = ui.page
+    open_date(ui)
+    set_date(ui, frm="2026-05-01", to="2026-05-01", tfrom="10:01", tto="10:02")
+    wait_count(ui, 4)  # t01, t02 + 2 undated
+    p.click("#fd-undated")
+    wait_count(ui, 2)  # both bounds inclusive: 10:01 and 10:02
+    p.keyboard.press("Escape")
+    p.click('.fb-star[data-v="5"]')  # t01 is rated 5: AND with the date
+    wait_count(ui, 1)
+    p.click("#fb-clear")
+    wait_count(ui, 12)
+    assert p.locator(".fb-chip").count() == 0
+
+
+def test_date_filter_reset_x_to_before_from_and_persistence(ui):
+    p = ui.page
+    open_date(ui)
+    set_date(ui, frm="2026-05-03", to="2026-05-02")  # To before From: the range is read the other way round
+    wait_count(ui, 8)  # 2 May (4) + 3 May (2) + 2 undated
+    expect(p.locator("#fd-swap")).to_have_count(1)
+    p.reload(); p.wait_for_selector("#filterbar:not([hidden])")
+    wait_count(ui, 8)  # remembered per shoot
+    assert p.locator(".fb-chip", has_text="Date:").count() == 1
+    open_date(ui)
+    p.click("#fd-reset")
+    wait_count(ui, 12)
+    assert p.locator(".fb-chip").count() == 0
+    set_date(ui, frm="2026-05-03")
+    wait_count(ui, 4)
+    p.click('.fb-chip:has-text("Date:") button')  # the chip's x removes it
+    wait_count(ui, 12)

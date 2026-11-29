@@ -19,7 +19,8 @@
   const FACET_TITLE = { make: "Camera make", model: "Camera model", lens: "Lens model", serial: "Lens serial number" };
   const OTHERS = "__others";
   const emptyF = () => ({ people: [], pmode: "any", flags: [], labels: [], stars: [], ftype: [], orient: [],
-    warn: [], faces: [], dups: [], make: [], model: [], lens: [], serial: [] });
+    warn: [], faces: [], dups: [], make: [], model: [], lens: [], serial: [],
+    dfrom: "", dto: "", tfrom: "", tto: "", dundated: true });
   const LISTS = ["flags", "labels", "stars", "ftype", "orient", "warn", "faces", "dups", ...FACETS];
 
   let F = emptyF();
@@ -32,6 +33,7 @@
   let people = [];                    // /api/people list
   let barOn = true;
   let moreOpen = false;
+  let dateOpen = false;
   let visibleIds = new Set();         // images that pass filters + tab + search
   let scanTimer = null;
 
@@ -39,12 +41,49 @@
   const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } };
   const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } };
   const key = () => "shotsieve.filters:" + S.folder;
-  const anyActive = () => LISTS.some((k) => F[k].length) || F.people.length > 0;
+  const anyActive = () => LISTS.some((k) => F[k].length) || F.people.length > 0 || !!dateRange(F);
+
+  /* ---------- date range (T28) ----------
+     `taken` (epoch s, offset-corrected EXIF time, null = none) is compared with the From / To the
+     user typed in local time. Both bounds inclusive: From without a time = 00:00:00, To without a
+     time = 23:59:59.999, a To time of HH:MM covers its whole minute. To before From swaps them. */
+  const pd = (d, t, end) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d || "");
+    if (!m) return null;
+    const tm = /^(\d{2}):(\d{2})/.exec(t || "");
+    const h = tm ? +tm[1] : end ? 23 : 0, mi = tm ? +tm[2] : end ? 59 : 0;
+    return new Date(+m[1], +m[2] - 1, +m[3], h, mi, end ? 59 : 0, end ? 999 : 0).getTime() / 1000;
+  };
+  function dateRange(f) {
+    if (!f.dfrom && !f.dto) return null;
+    let lo = pd(f.dfrom, f.tfrom, false), hi = pd(f.dto, f.tto, true);
+    let swapped = false;
+    if (lo !== null && hi !== null && lo > hi) {
+      swapped = true;
+      lo = pd(f.dto, f.tto, false); hi = pd(f.dfrom, f.tfrom, true);
+      if (lo > hi) { const x = lo; lo = hi; hi = x; }
+    }
+    if (lo === null && hi === null) return null;
+    return { lo, hi, undated: f.dundated !== false, swapped };
+  }
+  function inRange(taken, r) {
+    if (!r) return true;
+    if (taken === null || taken === undefined) return r.undated;
+    return (r.lo === null || taken >= r.lo) && (r.hi === null || taken <= r.hi);
+  }
+  const ymd = (t) => { const d = new Date(t * 1000), z = (n) => String(n).padStart(2, "0"); return d.getFullYear() + "-" + z(d.getMonth() + 1) + "-" + z(d.getDate()); };
+  function shootBounds() {
+    let lo = Infinity, hi = -Infinity;
+    for (const im of S.images) if (im.taken !== null && im.taken !== undefined) { if (im.taken < lo) lo = im.taken; if (im.taken > hi) hi = im.taken; }
+    return lo === Infinity ? null : { from: ymd(lo), to: ymd(hi) };
+  }
+  const fmtD = (d, t) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d); if (!m) return ""; return new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) + (t ? " " + t : ""); };
 
   function compile() {
     C = {};
     for (const k of LISTS) C[k] = F[k].length ? new Set(F[k]) : null;
     C.people = F.people.length ? F.people : null;
+    C.date = dateRange(F);
   }
   function save() { lsSet(key(), JSON.stringify(F)); }
   function restore() {
@@ -122,6 +161,7 @@
     if (C.flags && !C.flags.has(flagOf(im))) return false;
     if (C.labels && !C.labels.has(im.label || "none")) return false;
     if (C.stars && !C.stars.has(im.rating || 0)) return false;
+    if (C.date && !inRange(im.taken, C.date)) return false;
     if (!d) return true;   // not derived yet (a load is in flight)
     if (C.ftype && !C.ftype.has(d.ft)) return false;
     if (C.warn && !C.warn.has(d.warn ? "with" : "without")) return false;
@@ -218,6 +258,12 @@
     const out = [];
     const add = (list, v, text) => out.push({ list, v, text });
     if (F.people.length) out.push({ list: "people", v: null, text: "People (" + F.pmode + "): " + F.people.map((id) => (personById(id) || {}).name || "Person " + id).join(", ") });
+    const dr = dateRange(F);
+    if (dr) {
+      const a = dr.swapped ? [F.dto, F.tto, F.dfrom, F.tfrom] : [F.dfrom, F.tfrom, F.dto, F.tto];
+      const from = a[0] ? fmtD(a[0], a[1]) : "start", to = a[2] ? fmtD(a[2], a[3]) : "end";
+      out.push({ list: "date", v: null, text: "Date: " + from + " – " + to + (dr.undated ? "" : " (dated only)") });
+    }
     for (const v of F.flags) add("flags", v, "Flag: " + v);
     for (const v of F.labels) add("labels", v, "Label: " + (v === "none" ? "none" : LABEL_NAME[v]));
     for (const v of F.stars) add("stars", v, v === 0 ? "Unrated" : v + " star" + (v === 1 ? "" : "s"));
@@ -239,6 +285,7 @@
       `<span class="fb-grp" aria-label="Flags">${tog("flags", "picked", "Picked", "Photos you picked (kept by you)")}${tog("flags", "unflagged", "Unflagged", "Photos you have not flagged")}${tog("flags", "rejected", "Rejected", "Photos you rejected")}</span>` +
       `<span class="fb-grp" aria-label="Colour labels">${LABELS.map((l) => dotBtn(l[0])).join("")}${dotBtn("none")}</span>` +
       `<span class="fb-grp" aria-label="Stars">${stars}</span>` +
+      `<button id="fb-date" class="fb-btn${dateRange(F) ? " on" : ""}" aria-haspopup="dialog" aria-expanded="${dateOpen}" title="Filter by capture date and time">Date${dateRange(F) ? " <b>1</b>" : ""} <span class="fb-chev">▾</span></button>` +
       `<button id="fb-more" class="fb-btn${moreCount() ? " on" : ""}" aria-haspopup="dialog" aria-expanded="${moreOpen}">More${moreCount() ? ` <b>${moreCount()}</b>` : ""} <span class="fb-chev">▾</span></button>` +
       `<span class="spacer"></span><span id="fb-count" class="fb-count"></span>` +
       `<button id="fb-clear" class="small"${nact ? "" : " hidden"}>Clear all filters</button></div>` +
@@ -261,10 +308,11 @@
     if (t.dataset.chip !== undefined) {
       const c = chipsList()[Number(t.dataset.chip)];
       if (!c) return;
-      if (c.list === "people") { F.people = []; changed(); } else toggle(c.list, c.v);
+      if (c.list === "people") { F.people = []; changed(); } else if (c.list === "date") resetDate(); else toggle(c.list, c.v);
       return;
     }
     if (t.id === "fb-more") { e.stopPropagation(); toggleMore(); return; }
+    if (t.id === "fb-date") { e.stopPropagation(); toggleDate(); return; }
   });
 
   /* ---------- people popover ---------- */
@@ -295,9 +343,10 @@
     el.style.maxHeight = Math.max(160, innerHeight - r.bottom - 16) + "px";
   }
   function closePops() {
-    const was = moreOpen;
-    moreOpen = false;
-    pop.hidden = true;
+    const was = moreOpen || dateOpen;
+    moreOpen = false; dateOpen = false;
+    pop.hidden = true; dpop.hidden = true;
+    { const b = $("fb-date"); if (b) b.setAttribute("aria-expanded", "false"); }
     { const b = $("fb-more"); if (b) b.setAttribute("aria-expanded", "false"); }
     return was;
   }
@@ -310,6 +359,58 @@
     ensureScan(true);
     drawMore();
   }
+
+  /* ---------- Date popover (T28) ---------- */
+
+  const dpop = document.createElement("div");
+  dpop.id = "fb-datepop"; dpop.className = "fb-pop fb-date-pop"; dpop.hidden = true; dpop.setAttribute("role", "dialog");
+  dpop.setAttribute("aria-label", "Capture date");
+  document.body.appendChild(dpop);
+
+  function resetDate() { F.dfrom = F.dto = F.tfrom = F.tto = ""; F.dundated = true; changed(); if (dateOpen) drawDate(); }
+  function toggleDate() {
+    const open = !dateOpen;
+    closePops();
+    if (!open) return;
+    dateOpen = true;
+    $("fb-date").setAttribute("aria-expanded", "true");
+    drawDate();
+  }
+  function drawDate() {
+    const b = shootBounds();
+    const inp = (id, type, val, label, extra) => `<input id="${id}" type="${type}" value="${esc(val)}" aria-label="${label}"${extra || ""}>`;
+    const lim = b ? ` min="${b.from}" max="${b.to}"` : "";
+    const dr = dateRange(F);
+    dpop.innerHTML =
+      `<div class="fb-drow"><label for="fd-from">From</label>${inp("fd-from", "date", F.dfrom || (b ? b.from : ""), "From date", b ? "" : " disabled")}${inp("fd-tfrom", "time", F.tfrom, "From time (optional)", b ? "" : " disabled")}</div>` +
+      `<div class="fb-drow"><label for="fd-to">To</label>${inp("fd-to", "date", F.dto || (b ? b.to : ""), "To date", b ? "" : " disabled")}${inp("fd-tto", "time", F.tto, "To time (optional)", b ? "" : " disabled")}</div>` +
+      `<p class="note">${b ? "Capture time in your local time, both ends included. Leave the time empty for whole days." : "No photo in this shoot has a capture date."}</p>` +
+      (dr && dr.swapped ? `<p class="note fb-warn" id="fd-swap">To is before From, so the range is read the other way round.</p>` : "") +
+      `<button id="fd-undated" class="fb-opt${F.dundated !== false ? " on" : ""}" data-dated="1" role="checkbox" aria-checked="${F.dundated !== false}"><span class="fb-box"></span><span class="fb-ot">Include photos without a date</span><span class="fb-n">${count((im) => im.taken === null || im.taken === undefined)}</span></button>` +
+      `<div class="fb-drow fb-dfoot"><button id="fd-reset" class="small" aria-label="Reset the date filter"${dr ? "" : " disabled"}>× Reset</button></div>`;
+    placePop(dpop, $("fb-date"));
+  }
+  function readDate() {
+    const b = shootBounds(), v = (id) => ($(id) ? $(id).value : "");
+    let df = v("fd-from"), dt = v("fd-to");
+    const tf = v("fd-tfrom"), tt = v("fd-tto");
+    // a bound left at the shoot's first / last day with no time means "no bound"
+    if (b && df === b.from && !tf) df = "";
+    if (b && dt === b.to && !tt) dt = "";
+    F.dfrom = df; F.dto = dt; F.tfrom = df || tf ? tf : ""; F.tto = dt || tt ? tt : "";
+    if (!df && tf) F.dfrom = b ? b.from : ""; if (!dt && tt) F.dto = b ? b.to : "";
+    changed();
+    drawDate();
+  }
+  dpop.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const t = e.target.closest("button");
+    if (!t) return;
+    if (t.id === "fd-reset") resetDate();
+    else if (t.dataset.dated) { F.dundated = !(F.dundated !== false); changed(); drawDate(); }
+  });
+  dpop.addEventListener("change", (e) => { if (e.target.tagName === "INPUT") readDate(); });
+  dpop.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); closePops(); const b = $("fb-date"); if (b) b.focus(); } });
 
   /* ---------- More panel ---------- */
 
@@ -342,8 +443,8 @@
     if (!t) return;
     if (t.dataset.list) toggle(t.dataset.list, t.dataset.v);
   });
-  document.addEventListener("click", (e) => { if (moreOpen && !pop.contains(e.target) && !e.target.closest("#fb-more")) closePops(); });
-  window.addEventListener("resize", () => { if (moreOpen) closePops(); });
+  document.addEventListener("click", (e) => { if ((moreOpen || dateOpen) && !pop.contains(e.target) && !dpop.contains(e.target) && !e.target.closest("#fb-more, #fb-date")) closePops(); });
+  window.addEventListener("resize", () => { if (moreOpen || dateOpen) closePops(); });
 
   /* ---------- Key faces panel ---------- */
 
@@ -557,6 +658,7 @@
 
   /* people.js "show photos" and the face popover use this: one filter state for everything */
   window.ShotFilters = {
+    dateRange, inRange, resetDate,
     pass, onShoot, afterLayout, onSelect, peopleState, cellBadges, setLabel, setPeople, togglePerson, setPmode, clearAll, toggle, setBar,
     state: () => F, derived: () => D, isActive: anyActive, renderPicker, counts: () => visibleIds.size,
   };
