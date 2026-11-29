@@ -315,6 +315,8 @@ class Scene:
             if st.area <= 0 or any(st.box == sel.box for sel in self.selected):
                 continue
             for sel in self.selected:
+                if sel.kind == "user":  # a user-drawn box is exact: the user set the extent
+                    continue
                 b, q = st.box, sel.box
                 iw = min(b[2], q[2]) - max(b[0], q[0])
                 ih = min(b[3], q[3]) - max(b[1], q[1])
@@ -325,6 +327,8 @@ class Scene:
         self.peak_has_sel = False
         if self.peak is not None:
             for sel in self.selected:
+                if sel.kind == "user":
+                    continue
                 cx, cy = (sel.box[0] + sel.box[2]) / 2, (sel.box[1] + sel.box[3]) / 2
                 pk = self.peak
                 self.peak_has_sel |= pk[0] <= cx <= pk[2] and pk[1] <= cy <= pk[3]

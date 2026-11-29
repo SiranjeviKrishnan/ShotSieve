@@ -46,6 +46,8 @@ TAU_EXT = 0.60  # patch joins the subject when cos(token, mean token of the subj
 GROW_CAP = 3.0  # the grown box may be at most GROW_CAP x the detected box area (T29: 2.0 -> 3.0)
 TAU_HALO = 0.40  # looser similarity for the "may be cut" halo (T29: 0.45 -> 0.40)
 SAL_HALO = 0.50  # ... or saliency >= SAL_HALO connected to the subject
+USER_HALO_CAP = 3.0  # a user-drawn box keeps the narrower halo of Review #13 (exact extent)
+USER_TAU_HALO = 0.45
 HALO_CAP = 5.0  # halo bbox <= HALO_CAP x the detected box area (T29: 3.0 -> 5.0)
 PT_SEED_MULT = 4.0  # point region wider/taller than 4 x the strict seed -> over-segmented
 PT_PAD = 0.5  # patches added on every side of a point region box (T29, fitted on train)
@@ -298,6 +300,8 @@ def subject_extent(
     box: tuple[float, float, float, float],
     blockers: list[tuple[float, float, float, float]] = (),
     grow: bool = True,
+    halo_cap: float | None = None,
+    tau_halo: float | None = None,
 ) -> tuple[tuple[float, float, float, float], tuple[int, int, str]]:
     """(grown box, halo mask) of a detected subject.
 
@@ -322,8 +326,9 @@ def subject_extent(
         region = _grow(base, (cos >= TAU_EXT) & ~blocked, GROW_CAP * area)
         eb = _exact_box(region)
         ext_box = (min(box[0], eb[0]), min(box[1], eb[1]), max(box[2], eb[2]), max(box[3], eb[3]))
-    allowed = ((cos >= TAU_HALO) | ((sal >= SAL_HALO) if sal is not None else False)) & ~blocked
-    halo = _grow(region, allowed, HALO_CAP * area)
+    th = TAU_HALO if tau_halo is None else tau_halo
+    allowed = ((cos >= th) | ((sal >= SAL_HALO) if sal is not None else False)) & ~blocked
+    halo = _grow(region, allowed, (HALO_CAP if halo_cap is None else halo_cap) * area)
     return ext_box, pack_mask(halo | region)
 
 

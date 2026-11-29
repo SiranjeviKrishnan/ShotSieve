@@ -416,5 +416,13 @@ What changed, and why:
 
 Notes: the train set has no labelled symmetric scene and no animal reference with a clear facing direction, so the symmetry and lead-room terms cannot be fitted yet (weight 0, code and unit tests stay; held-out #4 must include symmetric and horizon scenes). `hthirds` is kept on the stated rule (helps best-of-3 and ref_gap, containment and stranger rate not worse) but raises the false-alarm rate by 5 points; the effect is small (about 2 reference crops), so it is the first thing to drop if held-out #4 disagrees. Detection: `symmetry` (best mirror axis of the patch tokens, score = best minus median over axes, so uniform sky or sea scores low) and `horizon_pref` are stored in the `subjects` cache (`CROP_DET_VERSION` 3).
 
+### 15.3 Step D (GAIC re-ranker): stopped at the licence check
+Checked 2026-11-29 (repo, README, LICENSE, issues of `HuiZeng/Grid-Anchor-based-Image-Cropping-Pytorch`, the Matlab repo `HuiZeng/Grid-Anchor-based-Image-Cropping`, the lld533 fork, the CVPR 2019 paper):
+- No text says "non-commercial" or "research only" anywhere.
+- The repo `LICENSE` is the MIT text of a different project (copyright "Max deGroot, Ellis Brown", the SSD.pytorch code the repo started from). The authors' own code files carry no licence header and the README gives no usage terms, so the grant for the GAIC-specific code is unclear.
+- The pretrained weights and the GAICD dataset are Google Drive links with no licence or terms at all (no licence = all rights reserved). GAICD was built from ~50,000 Flickr images crawled by the authors (the paper), so the images' own licences are unknown and the weights are trained on them.
+- The authors' Matlab README lists a "[PCT Patent]" next to the paper, dataset and model links: the method is subject of a patent application (Hong Kong Polytechnic University group). It would apply to a re-implementation with our own weights too.
+Because of the unlicensed weights/dataset and the advertised patent, redistributing the weights as a release asset of an Apache-2.0 project is not something the builder can approve. Nothing was downloaded, exported or pushed (no `t29-gaic` branch, no asset, no sha). Options for the user: (1) written permission / a licence from the authors, (2) train our own small re-ranker on our train set plus public CC0 crops (no GAICD), (3) drop step D (the hand-made scorer stays).
+
 ## Stretch (only after acceptance passes)
 - `crop export FOLDER --out DIR` for JPEG masters: cropped q95 JPEG from the full-res decode, EXIF copied, original untouched.

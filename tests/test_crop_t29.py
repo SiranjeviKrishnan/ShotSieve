@@ -279,3 +279,12 @@ def test_point_region_pad_grows_the_box_by_patches():
     p = pf._pad_box(b, 20, 30, 2.0)
     assert p[0] == pytest.approx(0.2 - 2 / 30) and p[3] == pytest.approx(0.4 + 2 / 20)
     assert pf._pad_box((0.0, 0.0, 1.0, 1.0), 20, 30, 3.0) == (0.0, 0.0, 1.0, 1.0)
+
+
+def test_a_user_drawn_box_is_exact_so_enclosing_detections_and_the_peak_never_flag_it():
+    box = Subject("box:1", "user", (0.80, 0.12, 0.95, 0.42))
+    around = person("p9", 0.70, 0.05, 1.0, 0.95)  # a person that holds the whole box
+    sc = Scene([box], [box, around], FW, FH, peak=(0.6, 0.0, 1.0, 1.0))
+    assert sc.enclosing == [] and not sc.peak_has_sel
+    t = sc.terms(np.array([0.75]), np.array([0.0]), np.array([1.0]), np.array([0.5]))
+    assert t["ecut"][0] == 0.0

@@ -639,7 +639,10 @@ def user_box_subject(
     try:
         tokens = _tokens_for(folder, image_id, path, settings)
         if tokens is not None:
-            s.ext, s.halo = patch_features.subject_extent(tokens, None, box, [], grow=False)
+            s.ext, s.halo = patch_features.subject_extent(
+                tokens, None, box, [], grow=False,
+                halo_cap=patch_features.USER_HALO_CAP, tau_halo=patch_features.USER_TAU_HALO,
+            )
     except Exception as exc:  # noqa: BLE001 - the plain box still works
         log.warning("user box halo failed: %s", exc)
     return s
