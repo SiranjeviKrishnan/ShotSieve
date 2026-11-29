@@ -69,7 +69,10 @@ class Server:
             [sys.executable, "-m", "shotsieve.cli", "serve", str(folder), "--port",
              str(self.port), "--no-open"],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=ROOT,
-            env={**os.environ, "SHOTSIEVE_DATA_DIR": str(self.data), **(env or {})},
+            env={
+                "SHOTSIEVE_FAKE_TRASH": str(self.data / "ftrash"),  # never the real Trash
+                **os.environ, "SHOTSIEVE_DATA_DIR": str(self.data), **(env or {}),
+            },
         )  # fmt: skip
         try:
             for _ in range(150):

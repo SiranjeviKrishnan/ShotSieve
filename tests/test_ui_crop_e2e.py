@@ -171,6 +171,8 @@ def test_pick_subjects_accept_reset_on_a_multi_person_photo(browser, srv, size):
         orig = sha(ui.srv.folder / "group_03.jpg")
         ui.key("Enter")
         expect(pg.locator("#toast")).to_contain_text("Crop v1 saved", timeout=15000)
+        expect(pg.locator("#toast")).to_contain_text("group_03_crop.jpg")  # where the copy went
+        assert (ui.srv.folder / "shotsieve_edits" / "group_03_crop.jpg").is_file()
         st = api_crop(ui, iid)
         assert st["current"]["version"] == 1 and st["current"]["rect"]
         assert ui.image("group_03.jpg")["crop"] == pytest.approx(st["current"]["rect"])
@@ -182,6 +184,7 @@ def test_pick_subjects_accept_reset_on_a_multi_person_photo(browser, srv, size):
         expect(pg.locator("#toast")).to_contain_text("Crop reset (v2)", timeout=15000)
         expect(pg.locator("#crop-box")).to_be_hidden()
         assert [h["version"] for h in api_crop(ui, iid)["history"]] == [1, 2]
+        assert not (ui.srv.folder / "shotsieve_edits" / "group_03_crop.jpg").exists()  # in the Trash
         assert sha(ui.srv.folder / "group_03.jpg") == orig
         ui.check()
     finally:

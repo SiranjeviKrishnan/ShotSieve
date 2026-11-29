@@ -33,6 +33,7 @@
       const skipped = Object.values(c.skipped || {}).reduce((a, b) => a + b, 0);
       if (skipped) bits.push(`${skipped} crop(s) not written (the photographer's own edits win)`);
     }
+    if (r.copies && r.copies.length) bits.push(`${r.copies.length} cropped cop${r.copies.length === 1 ? "y" : "ies"} sent instead of the original${r.copies.length === 1 ? "" : "s"} (shotsieve_edits)`);
     if (r.missing && r.missing.length) bits.push(`${r.missing.length} file(s) missing`);
     return bits.join(". ") + ".";
   }

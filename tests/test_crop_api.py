@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import shutil
 import time
 from pathlib import Path
@@ -213,17 +214,72 @@ def test_accept_reject_reset_restore_history_and_raw_sidecar(client, shoot, ids)
     assert {"suggest", "accept", "reject", "adjust", "reset", "restore"} <= set(acts)
 
 
-def test_jpeg_crop_is_db_only_with_a_lightroom_warning_and_embed_copies_work(client, shoot, ids):
+def test_jpeg_apply_writes_a_cropped_copy_and_never_touches_the_original(client, shoot, ids):
+    from PIL import Image
+
     i = ids["b0.jpg"]
     before = sha(shoot / "b0.jpg")
-    s = client.post(f"/api/crop/{i}/suggest", json={"ratio": "1:1"}).json()
-    r = client.post(f"/api/crop/{i}/accept", json={"rect": s["candidates"][0]["rect"], "ratio": "1:1"}).json()
-    assert r["write"]["status"] == "db_only" and "Lightroom" in r["write"]["reason"]
-    assert not (shoot / "b0.xmp").exists()
-    e = client.post(f"/api/crop/{i}/accept", json={"rect": s["candidates"][0]["rect"], "ratio": "1:1", "write": "embed"}).json()
-    assert e["write"]["mode"] == "embed" and e["write"]["status"] in ("written", "replaced_own")
-    copy = shoot / "shotsieve_edits" / "b0.jpg"
-    assert crs.read_crop(copy).has_crop and sha(shoot / "b0.jpg") == before
+    with Image.open(shoot / "b0.jpg") as im:
+        W, _H = im.size
+    r = client.post(f"/api/crop/{i}/accept", json={"rect": [0.0, 0.0, 0.5, 0.5], "ratio": "1:1"}).json()
+    copy = shoot / "shotsieve_edits" / "b0_crop.jpg"
+    assert r["write"]["mode"] == "copy" and r["write"]["status"] == "written"
+    assert r["write"]["path"] == str(copy)
+    with Image.open(copy) as im:
+        assert abs(im.size[0] - im.size[1]) <= 1 and im.size[0] == W // 2
+        assert im.getexif()[0x0112] == 1
+    assert sha(shoot / "b0.jpg") == before and not (shoot / "b0.xmp").exists()
+    # apply again with another rect: only our copy is replaced
+    r2 = client.post(f"/api/crop/{i}/accept", json={"rect": [0.25, 0.25, 0.75, 0.75], "ratio": "1:1"}).json()
+    assert r2["write"]["status"] == "replaced_own"
+    # a foreign file of that name is never overwritten
+    foreign = shoot / "shotsieve_edits" / "b1_crop.jpg"
+    Image.new("RGB", (9, 9)).save(foreign)
+    fsha = sha(foreign)
+    r3 = client.post(f"/api/crop/{ids['b1.jpg']}/accept", json={"rect": [0.0, 0.0, 0.5, 0.5], "ratio": "1:1"}).json()
+    assert r3["write"]["status"] == "skipped_user_file" and sha(foreign) == fsha
+    # reset sends our copy to the Trash (a scratch dir in tests), the original stays
+    rr = client.post(f"/api/crop/{i}/reset", json={}).json()
+    assert rr["write"]["status"] == "removed" and not copy.exists()
+    trashed = list(Path(os.environ["SHOTSIEVE_FAKE_TRASH"]).rglob("b0_crop.jpg"))
+    assert len(trashed) == 1
+    assert sha(shoot / "b0.jpg") == before
+    assert client.post(f"/api/crop/{i}/reset", json={}).json()["write"]["status"] == "none"
+
+
+def test_open_in_lightroom_hands_over_the_cropped_copy(client, shoot, ids, monkeypatch):
+    monkeypatch.setenv("SHOTSIEVE_FAKE_LR_APPS", "cloud")
+    i, j = ids["b0.jpg"], ids["landscape.jpg"]
+    client.post(f"/api/crop/{i}/accept", json={"rect": [0.0, 0.0, 0.5, 0.5], "ratio": "1:1"})
+    copy = shoot / "shotsieve_edits" / "b0_crop.jpg"
+    copy.unlink()  # missing copy: regenerated from the saved crop
+    r = client.post("/api/lightroom/open", json={"ids": [i, j], "xmp": "skip"}).json()
+    assert r["n"] == 2 and r["copies"] == [str(copy)] and copy.exists()
+
+
+def test_burst_accept_writes_copies_for_every_member(client, shoot, ids):
+    src = ids["b0.jpg"]
+    s = client.post(f"/api/crop/{src}/suggest", json={"ratio": "4:5"}).json()
+    c = s["candidates"][0]
+    members = [ids["b1.jpg"], ids["b2.jpg"]]
+    before = {n: sha(shoot / n) for n in ("b1.jpg", "b2.jpg")}
+    acc = client.post("/api/crop/accept_many", json={"items": [{"id": k, "rect": c["rect"], "ratio": s["ratio"]} for k in members]}).json()
+    assert all(x["ok"] and x["write"]["mode"] == "copy" for x in acc["results"])
+    for n in ("b1", "b2"):
+        assert (shoot / "shotsieve_edits" / f"{n}_crop.jpg").is_file()
+        assert sha(shoot / f"{n}.jpg") == before[f"{n}.jpg"]
+
+
+def test_dng_apply_embeds_the_crop_in_a_copy(client, shoot, ids):
+    shutil.copy(shoot / "frame.pef", shoot / "other.dng")
+    with Cache.for_folder(shoot) as c:
+        c.save_decisions([_row(shoot / "other.dng", "keep", 50, 50)])
+        iid = c.ids_for([str(shoot / "other.dng")])[str(shoot / "other.dng")]
+    before = sha(shoot / "other.dng")
+    r = client.post(f"/api/crop/{iid}/accept", json={"rect": [0.1, 0.1, 0.6, 0.6], "ratio": "free"}).json()
+    assert r["write"]["mode"] == "embed" and r["write"]["status"] in ("written", "replaced_own")
+    assert crs.read_crop(shoot / "shotsieve_edits" / "other.dng").has_crop
+    assert sha(shoot / "other.dng") == before
 
 
 def test_errors_404_422_and_ratio_validation(client, shoot, ids):

@@ -683,6 +683,12 @@
   function writeText(r) {
     const w = r.write || {};
     const base = `Crop v${r.version} saved`;
+    if (w.mode === "copy" && ["written", "replaced_own", "current"].includes(w.status)) {
+      const tail = (w.path || "").split("/").slice(-2).join("/");
+      return `${base}. Cropped copy saved to ${tail || "shotsieve_edits"} (the original is untouched); Open in Lightroom sends this copy.`;
+    }
+    if (w.mode === "copy" && w.status === "skipped_user_file") return `${base} in ShotSieve only. ${w.reason || ""}`;
+    if (w.mode === "copy" && w.status === "error") return `${base} in ShotSieve only. ${w.reason || ""}`;
     if (w.status === "written" || w.status === "replaced_own") return `${base}; sidecar ${w.mode === "embed" ? "copy " : ""}written.`;
     if (w.status === "skipped_user_crop") return `${base} in ShotSieve only: your Lightroom crop is kept.`;
     if (w.status === "skipped_rotated") return `${base} in ShotSieve only. ${w.reason || ""}`;
@@ -723,7 +729,8 @@
       const r = await api(`/api/crop/${C.id}/reset`, { method: "POST", body: { folder: S.folder, write: "auto", catalog: (window.ShotCrop.catalog && window.ShotCrop.catalog()) || null } });
       await applyVersion(r);
       C.rect = null; drawCrop();
-      toast(`Crop reset (v${r.version}): the full frame is back.`, 5000);
+      const w = r.write || {};
+      toast(`Crop reset (v${r.version}): the full frame is back.` + (w.status === "removed" ? " The cropped copy was moved to the Trash." : ""), 5000);
     } catch (e) { toast("Reset failed: " + e.message, 6000); }
   }
   async function restore() {
@@ -837,7 +844,7 @@
       }
       renderBurst();
       refreshCrops();
-      toast(`${ok} burst crop(s) saved.`, 4000);
+      toast(`${ok} burst crop(s) saved` + (r.results.some((x) => x.write && x.write.mode === "copy") ? "; cropped copies are in shotsieve_edits." : "."), 4000);
     } catch (e) { toast("Burst accept failed: " + e.message, 6000); }
   }
   $("crop-burst-btn").onclick = burstApply;

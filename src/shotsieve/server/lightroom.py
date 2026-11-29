@@ -115,7 +115,7 @@ def prepare_xmp(
                 log.warning("crop write for Lightroom failed for %s: %s", path, exc)
                 crops["failed"] += 1
                 continue
-            if out["status"] in ("written", "replaced_own"):
+            if out["status"] in ("written", "replaced_own", "current"):
                 crops["written"] += 1
             else:
                 crops["skipped"][out["status"]] = crops["skipped"].get(out["status"], 0) + 1
@@ -147,7 +147,9 @@ def register(app: FastAPI, state: Any) -> None:
         if pref not in ids:
             pref = "cloud" if "cloud" in ids else (apps[0]["id"] if apps else None)
         return {
-            "apps": apps, "preferred": pref, "xmp_choice": meta(f, "lr_xmp_choice"),
+            "apps": apps,
+            "preferred": pref,
+            "xmp_choice": meta(f, "lr_xmp_choice"),
             "classic_sync": "classic" in ids or bool(meta(f, "lr_catalog")),
         }
 
@@ -164,8 +166,11 @@ def register(app: FastAPI, state: Any) -> None:
             raise HTTPException(422, "xmp must be 'write' or 'skip'")
         if not cache_path(f).exists():
             raise HTTPException(404, "this folder has not been culled yet")
+        from shotsieve.pipeline import crop as pcrop
+
         root = Path(f).resolve()
         files: list[str] = []
+        copies: list[str] = []
         by_id: dict[int, str] = {}
         missing: list[int] = []
         with Cache.for_folder(f) as c:
@@ -184,8 +189,16 @@ def register(app: FastAPI, state: Any) -> None:
                 if not master.is_file():
                     missing.append(iid)
                     continue
-                if str(master) not in files:
-                    files.append(str(master))
+                hand = str(master)
+                if sv is None:  # a JPEG/HEIC with a saved crop: Lightroom gets the cropped copy
+                    try:
+                        hand = pcrop.current_copy(f, c, iid, path, state.settings) or hand
+                    except Exception as exc:  # noqa: BLE001 - fall back to the original
+                        log.warning("cropped copy for Lightroom failed for %s: %s", path, exc)
+                if hand != str(master):
+                    copies.append(hand)
+                if hand not in files:
+                    files.append(hand)
                 if sv is None:
                     by_id[iid] = path
         if not files:
@@ -226,5 +239,5 @@ def register(app: FastAPI, state: Any) -> None:
             c.set_meta("lr_app", want)
         return {
             "ok": True, "app": want, "name": chosen["name"], "bundle_id": chosen["bundle_id"],
-            "n": len(files), "missing": missing, "xmp": xmp, "xmp_choice": choice,
+            "n": len(files), "copies": copies, "missing": missing, "xmp": xmp, "xmp_choice": choice,
         }  # fmt: skip

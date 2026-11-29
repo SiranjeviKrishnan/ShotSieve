@@ -49,6 +49,12 @@ def _testserver_host(monkeypatch):
     monkeypatch.setenv("SHOTSIEVE_EXTRA_HOSTS", "testserver")
 
 
+@pytest.fixture(autouse=True)
+def _fake_trash(monkeypatch, tmp_path_factory):
+    """Nothing in the suite may reach the real Trash: the backend is a scratch directory."""
+    monkeypatch.setenv("SHOTSIEVE_FAKE_TRASH", str(tmp_path_factory.mktemp("ftrash")))
+
+
 @pytest.fixture(scope="session")
 def make_fixtures():
     return _load_make_fixtures()

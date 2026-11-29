@@ -19,7 +19,7 @@ import numpy as np
 
 from shotsieve.config import Settings
 from shotsieve.features.subject import IMG_AREA_MIN, REL_AREA_MIN
-from shotsieve.io import crs
+from shotsieve.io import cropcopy, crs
 from shotsieve.io import xmp as _xmp
 from shotsieve.io.formats import RAW_EXTS, preview_source_for, split_virtual
 from shotsieve.io.preview import PreviewError, load_preview
@@ -60,8 +60,8 @@ PRESET_RATIOS = (
     "free",
 )
 LIGHTROOM_CROP_NOTE = (
-    "Lightroom Classic ignores XMP sidecars for JPEG/TIFF/PNG/HEIC and DNG files: the crop is "
-    "saved in ShotSieve only (use 'embed copies' to write a copy with the crop)."
+    "Lightroom ignores XMP sidecars for TIFF/PNG/WebP files, and ShotSieve writes no cropped "
+    "copy for them: the crop is saved in ShotSieve only."
 )
 
 
@@ -711,8 +711,12 @@ def _write_kind(path: str, write: str) -> str:
         return "none"
     if ext in RAW_EXTS and ext != ".dng":
         return "sidecar"
-    if write == "embed" and ext in (".jpg", ".jpeg", ".dng"):
+    if ext == ".dng":
+        return "embed"  # a copy with the crop embedded (the original is never written)
+    if write == "embed" and ext in (".jpg", ".jpeg"):
         return "embed"
+    if ext in cropcopy.COPY_EXTS:
+        return "copy"  # a cropped pixel copy: the only crop Lightroom honours for JPEG/HEIC
     return "db_only"
 
 
@@ -791,6 +795,81 @@ def missing_remembered_catalog(cache: Cache | None, catalog: str | None) -> str 
     return None
 
 
+def _trash_ours(dst: Path) -> None:
+    """Move our own copy to the Trash (never a delete)."""
+    from shotsieve.server.trash import default_backend
+
+    default_backend().trash(dst)
+
+
+def _write_pixel_copy(
+    folder: str | Path, path: str, rect: Rect | None, version: int, embed_dir: str | Path | None
+) -> dict[str, Any]:
+    from shotsieve.pipeline import edit
+
+    root = Path(embed_dir) if embed_dir else Path(folder) / "shotsieve_edits"
+    edit.check_copy_root(root, folder)
+    dst = cropcopy.copy_path(folder, path, root)
+    if rect is None:  # reset: our copy goes to the Trash
+        if not dst.exists():
+            return {"mode": "copy", "status": "none", "reason": "no cropped copy", "path": None}
+        if not cropcopy.is_ours(dst):
+            return {
+                "mode": "copy", "status": "skipped_user_file", "path": str(dst),
+                "reason": f"{dst.name} is not a ShotSieve copy; left alone.",
+            }  # fmt: skip
+        try:
+            _trash_ours(dst)
+        except OSError as exc:
+            return {
+                "mode": "copy", "status": "error", "path": str(dst),
+                "reason": f"the cropped copy could not be moved to the Trash ({exc}).",
+            }  # fmt: skip
+        return {
+            "mode": "copy", "status": "removed", "path": str(dst),
+            "reason": "the cropped copy was moved to the Trash.",
+        }  # fmt: skip
+    existed = dst.exists()
+    if existed and not cropcopy.is_ours(dst):
+        return {
+            "mode": "copy", "status": "skipped_user_file", "path": str(dst),
+            "reason": f"{dst.name} already exists and is not a ShotSieve copy; crop kept in "
+            "ShotSieve only.",
+        }  # fmt: skip
+    if existed and cropcopy.is_current(dst, Path(path), version):
+        return {"mode": "copy", "status": "current", "reason": "", "path": str(dst)}
+    try:
+        w, h = cropcopy.write_copy(path, dst, rect, version)
+    except Exception as exc:  # noqa: BLE001 - unreadable master etc.: keep the crop in the DB
+        return {
+            "mode": "none", "status": "error", "path": None,
+            "reason": f"the cropped copy could not be written ({type(exc).__name__}: {exc}); "
+            "crop kept in ShotSieve only.",
+        }  # fmt: skip
+    return {
+        "mode": "copy", "status": "replaced_own" if existed else "written", "path": str(dst),
+        "reason": "", "size": [w, h],
+    }  # fmt: skip
+
+
+def current_copy(
+    folder: str | Path, cache: Cache, image_id: int, path: str, settings: Settings
+) -> str | None:
+    """The cropped copy to hand to an editor for `path` (JPEG/HEIC with a saved crop), made
+    current first; None when there is no crop or no copy."""
+    if not cropcopy.is_copy_source(path):
+        return None
+    hist = cache.crop_history(image_id)
+    cur = hist[-1] if hist else None
+    if cur is None or not cur.get("rect"):
+        return None
+    info = info_for(cache, path, (cache.get_subjects(path) or {}).get("data"))
+    out = write_xmp(folder, image_id, path, Rect.of(cur["rect"]), cur["version"], info, settings)
+    if out.get("mode") == "copy" and out.get("status") in ("written", "replaced_own", "current"):
+        return out["path"]
+    return None
+
+
 def write_xmp(
     folder: str | Path,
     image_id: int,
@@ -816,6 +895,8 @@ def write_xmp(
             "reason": LIGHTROOM_CROP_NOTE if Path(path).suffix.lower() in _xmp.SIDECAR_BLIND_EXTS
             else "this format has no sidecar crop",
         }  # fmt: skip
+    if kind == "copy":
+        return _write_pixel_copy(folder, path, rect, version, embed_dir)
     has, has_crop = False, False
     if catalog_missing:
         return {
