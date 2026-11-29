@@ -374,5 +374,47 @@ independent review.
 8. RAW full-res dims from rawpy can differ by a few px from LR's default crop → ratio exact in ShotSieve's dims, ≤ 0.2 % in LR.
 9. COCO-trained weights (YOLOX) — annotations CC BY 4.0, images Flickr-licensed; same posture as existing models (Apache-2.0 weights).
 
+## 15. T29 (2026-11-29): burned sets folded into train, fixes, new terms
+**Decision (user, 2026-11-29): held-out #1, #2 and #3 are BURNED and are now part of TRAIN** (88 images, 704 (image, ratio) pairs, 130 reference crops; `scripts/eval_crop_train.py` runs the FROZEN harness v3 over them, crop3 with the labeller's point clicks). Tuning on them is allowed from here on. The next unseen set is a NEW independent held-out #4 (>= 40 CC0 images including symmetric and horizon scenes), scored once, then a review.
+
+### 15.1 Fixes (all fitted/checked on the enlarged train set; harness v3 unchanged)
+| metric (704 pairs) | before | after |
+|---|---|---|
+| containment (silent misses only) | 0.988 | **1.000** |
+| no_cut_without_warning (hard rule) | 0.984 (5 silent) | **1.000 (0 silent)** |
+| faces cut | 0 | 0 |
+| stranger cut, top-1 (alt exists) | 14/119 = 11.8 % | **10/122 = 8.2 %** |
+| best-of-3 (IoU >= 0.75 with the reference) | 66.9 % | 69.2 % |
+| ref_gap (top-1 minus centre crop, IoU) | +0.024 | +0.026 |
+| contain_gain | +0.152 | +0.142 |
+| point_contains_rate | 96.7 % | **100 %** |
+| point region contains >= 98 % (reported) | 43.8 % | 50.0 % |
+| point IoU >= 0.5 (reported) | 50.0 % | 43.8 % |
+| person recall / click rate | 0.883 / 1.000 | unchanged |
+| false-alarm rate (good top-1 that still warns) | 39.1 % | **53.0 % (worse)** |
+
+What changed, and why:
+- **group_04 16:9 silent cut (cause found).** The simulated click picks the SMALLEST detection under the click; in a group that was a small nested person while the labelled subject is the big person around it, so the selected box was inside a larger unselected detection and the crop edge cut the big one with no flag (the `unselected_person_cut` warning exists but is not a cut-warning in the harness). Fix: an unselected person / animal / object detection that holds >= 80 % of a selected box (and is >= 1.2 x its area) is an ENCLOSING detection: cutting it (tested on the box grown by 4 %) adds `subject_may_be_cut` and counts as a cut stranger. The same rule fixed crop_h portrait_09 (face inside a bigger object) together with the next item, and action_04 (person inside a bike).
+- **Saliency peak flag.** When the saliency peak region holds a selected subject, a crop that cuts more than 15 % of it adds `subject_may_be_cut` (a subject larger than its detection). Costs 24 false-alarm pairs of 704.
+- **Wider halo for under-detected animals/objects** (`GROW_CAP` 2 -> 3, `HALO_CAP` 3 -> 5, `TAU_HALO` 0.45 -> 0.40) and `HALO_MIN_FRAC` 0.03: removes the animal_04 (held-out #1) silent cut. This is the main reason the false-alarm rate rose; the hard rule has priority.
+- **Crowds** (>= 3 unselected people): the `strangers` term weighs x3 (`CROWD_STRANGER_W`), a crop edge needs >= 20 % of the halo outside before it is flagged (`CROWD_HALO_MIN_FRAC`, crowd false alarms about -6 points); a **stranger-free alternative** is always among the 3 alternatives when one exists and the top-1 gets `stranger_free_alternative` when it cuts a stranger although one exists.
+- **Point region** padded by half a patch (`PT_PAD` 0.5): point_contains 100 %, region containment 43.8 -> 50.0 %, IoU 50 -> 43.8 % (IoU stays a reported quality target).
+- **Best-of-3 by composition type** (`COMP_MODE` type / size / both, `crop_score._alternatives`): implemented and measured, **no train gain** (iou 66.9 %, type 66.9 %, size 67.7 %, both 66.9 %; stranger rate worse for `type`), so the default stays `iou` (the IoU-diverse fill; only the stranger-free alternative is forced in). The oracle (best of all candidates) reaches IoU >= 0.75 on 122 of 130 references, so the limit is the scoring (human crops are tighter), not the choice of alternatives.
+- **Weight re-fit: rejected.** A coordinate-descent fit of all weights on the references gives best-of-3 +11 points in-sample (harness 66.9 -> 74.6 %) but leave-one-set-out cross-validation says 52.6 -> 48.7 % and it raises the stranger rate (9.7 -> 15.5 %) and creates silent cuts, so `_RAW_WEIGHTS` are unchanged. `scripts/fit_crop_t29.py --cv` reproduces this.
+
+### 15.2 New terms: ablation (weights fitted on train only, harness v3 over all 704 pairs, one term at a time on top of the current weights)
+| variant | fitted weight | best-of-3 | ref_gap | containment | no_cut_wo_warning | stranger | false alarms | kept |
+|---|---|---|---|---|---|---|---|---|
+| baseline (thirds, no new term) | - | 66.9 % | +0.020 | 1.000 | 1.000 | 9.7 % | 48.1 % | - |
+| horizon on thirds (`hthirds`, side from sky vs ground texture) | 0.18 | **69.2 %** | +0.026 | 1.000 | 1.000 | **8.2 %** | 53.0 % | **yes** (CV +1.2 points) |
+| visual balance (saliency centre of mass) | 0.12 | 68.5 % | +0.029 | 1.000 | 1.000 | 10.7 % (worse) | 48.2 % | no (stranger rate) |
+| lead room for animal / action subjects | 0 (no gain) | 66.9 % | +0.020 | 1.000 | 1.000 | 9.7 % | 48.1 % | no |
+| symmetry / centre mode (DINOv2 mirror similarity, peakedness) | 0 (no gain) | 66.9 % | +0.020 | 1.000 | 1.000 | 9.7 % | 48.1 % | no |
+| subject share of the crop (`fill`, tried for the tight-crop bias) | 0.54 | 66.9 % | +0.027 | 0.995 | 0.994 (2 silent) | 10.2 % | 50.5 % | no (silent cuts) |
+| 0.382 / 0.618 phi lines instead of thirds | - | 64.6 % | +0.019 | 0.998 | 0.997 (1 silent) | 8.9 % | 46.2 % | no |
+| thirds + phi lines | - | 63.8 % | +0.015 | 0.998 | 0.997 (1 silent) | 10.6 % | 46.9 % | no |
+
+Notes: the train set has no labelled symmetric scene and no animal reference with a clear facing direction, so the symmetry and lead-room terms cannot be fitted yet (weight 0, code and unit tests stay; held-out #4 must include symmetric and horizon scenes). `hthirds` is kept on the stated rule (helps best-of-3 and ref_gap, containment and stranger rate not worse) but raises the false-alarm rate by 5 points; the effect is small (about 2 reference crops), so it is the first thing to drop if held-out #4 disagrees. Detection: `symmetry` (best mirror axis of the patch tokens, score = best minus median over axes, so uniform sky or sea scores low) and `horizon_pref` are stored in the `subjects` cache (`CROP_DET_VERSION` 3).
+
 ## Stretch (only after acceptance passes)
 - `crop export FOLDER --out DIR` for JPEG masters: cropped q95 JPEG from the full-res decode, EXIF copied, original untouched.

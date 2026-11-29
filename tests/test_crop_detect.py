@@ -176,7 +176,7 @@ def test_saliency_peak_and_point_region_on_synthetic_tokens():
     ih = min(box[3], want[3]) - max(box[1], want[1])
     inter = iw * ih
     iou = inter / ((box[2] - box[0]) * (box[3] - box[1]) + (want[2] - want[0]) * (want[3] - want[1]) - inter)
-    assert iou > 0.7, (box, want, iou)
+    assert iou > 0.6, (box, want, iou)  # T29: the region is padded by PT_PAD = 0.5 patch
     # a point on the background selects (almost) everything: fall back to a 15 % box on the click
     box, how = pf.point_region(t, sal, 0.8, 0.8)
     assert how == "fallback" and (box[2] - box[0]) * (box[3] - box[1]) == pytest.approx(0.15, abs=0.05)

@@ -43,11 +43,12 @@ FALLBACK_AREA = 0.15
 # B1 (Review #12), fitted on the TRAIN split only (scripts/fit_crop_b1.py): subject extension and
 # the over-segmentation guard of the point prompt.
 TAU_EXT = 0.60  # patch joins the subject when cos(token, mean token of the subject) >= TAU_EXT
-GROW_CAP = 2.0  # the grown box may be at most GROW_CAP x the detected box area
-TAU_HALO = 0.45  # looser similarity for the "may be cut" halo
+GROW_CAP = 3.0  # the grown box may be at most GROW_CAP x the detected box area (T29: 2.0 -> 3.0)
+TAU_HALO = 0.40  # looser similarity for the "may be cut" halo (T29: 0.45 -> 0.40)
 SAL_HALO = 0.50  # ... or saliency >= SAL_HALO connected to the subject
-HALO_CAP = 3.0  # halo bbox <= HALO_CAP x the detected box area
+HALO_CAP = 5.0  # halo bbox <= HALO_CAP x the detected box area (T29: 3.0 -> 5.0)
 PT_SEED_MULT = 4.0  # point region wider/taller than 4 x the strict seed -> over-segmented
+PT_PAD = 0.5  # patches added on every side of a point region box (T29, fitted on train)
 PT_MAX_AREA = 0.35  # ... or larger than 35 % of the frame (train fit: 0.25 lost object_03)
 
 
@@ -163,6 +164,31 @@ def _box_of(region: np.ndarray) -> tuple[float, float, float, float]:
     )  # fmt: skip
 
 
+def symmetry(tokens: np.ndarray) -> tuple[float, float] | None:
+    """(peakedness, axis x) of the best vertical mirror axis. For every axis within 30 % of the
+    frame middle that pairs at least a quarter of the columns, the mean cosine between the patch
+    tokens of mirrored columns is taken; the score is the best axis minus the median over all
+    axes, so a scene that is similar everywhere (sky, sea, stripes) scores low and one that is
+    mirrored about ONE line (a facade, a reflection, a face-on animal) scores high. Normalised
+    tokens in, axis in [0, 1] frame units."""
+    gh, gw, _ = tokens.shape
+    if gw < 4:
+        return None
+    sims: list[tuple[float, float]] = []
+    j = np.arange(gw)
+    for twice in range(int(round(gw * 0.7)) - 1, int(round(gw * 1.3))):
+        jm = twice - j
+        ok = (jm >= 0) & (jm < gw) & (j < jm)
+        if ok.sum() < max(2, gw // 4):
+            continue
+        sim = float(np.mean(np.sum(tokens[:, j[ok]] * tokens[:, jm[ok]], axis=-1)))
+        sims.append((sim, (twice / 2 + 0.5) / gw))
+    if len(sims) < 3:
+        return None
+    best = max(sims)
+    return (best[0] - float(np.median([x[0] for x in sims])), best[1])
+
+
 def peak_region(sal: np.ndarray) -> tuple[float, float, float, float] | None:
     """Box of the flood fill of `sal >= 0.6` from the saliency maximum."""
     if sal.max() <= 0:
@@ -193,7 +219,16 @@ def point_region(
             return _fallback_box(x, y, _box_of(strict)), "fallback"  # over-segmented (a band)
     if region.mean() > PT_MAX_AREA or not region.any():
         return _fallback_box(x, y, None), "fallback"
-    return _box_of(region), "region"
+    return _pad_box(_box_of(region), gh, gw, PT_PAD), "region"
+
+
+def _pad_box(
+    b: tuple[float, float, float, float], gh: int, gw: int, pad: float
+) -> tuple[float, float, float, float]:
+    if pad <= 0:
+        return b
+    return (max(0.0, b[0] - pad / gw), max(0.0, b[1] - pad / gh),
+            min(1.0, b[2] + pad / gw), min(1.0, b[3] + pad / gh))  # fmt: skip
 
 
 def _fallback_box(

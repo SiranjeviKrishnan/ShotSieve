@@ -25,8 +25,21 @@ _RAW_WEIGHTS: dict[str, float] = {
 }  # fmt: skip
 # `halo` (Review #13 B1', soft twin of `subject_may_be_cut`) was added at 0.06 and all weights
 # renormalised to sum to 1; not tuned (one value, tried once on train).
-_W_SUM = sum(_RAW_WEIGHTS.values())
-CROP_WEIGHTS: dict[str, float] = {k: v / _W_SUM for k, v in _RAW_WEIGHTS.items()}
+# T29 step C terms. Each one is OFF (weight 0) unless the ablation in docs/11_CROP.md keeps it; the
+# weights below are what was fitted on the enlarged TRAIN set (scripts/fit_crop_t29.py).
+T29_WEIGHTS: dict[str, float] = {
+    "fill": 0.0, "hthirds": 0.18, "sym": 0.0, "balance": 0.0, "lead2": 0.0,
+}  # kept: hthirds only (ablation table in docs/11_CROP.md section 12)
+
+
+def current_weights() -> dict[str, float]:
+    """The scorer weights, renormalised to sum 1 (terms with weight 0 are left out)."""
+    raw = {**_RAW_WEIGHTS, **{k: v for k, v in T29_WEIGHTS.items() if v > 0}}
+    tot = sum(raw.values())
+    return {k: v / tot for k, v in raw.items()}
+
+
+CROP_WEIGHTS: dict[str, float] = current_weights()
 SAME_WEIGHT = 0.15
 N_WIDTHS = 24
 N_POS = 25
@@ -37,12 +50,62 @@ CONTAIN_NONFACE = 0.98
 PAD_PX = 1.5  # search padding so the integer snap can never cut a safe box
 FREE_PRESETS = ("original", "1:1", "4:5", "5:4", "2:3", "3:2", "16:9", "9:16")
 
-X_LINES = ((1 / 3, 1.0), (1 / 2, 0.85), (2 / 3, 1.0))
-Y_LINES_PERSON = ((1 / 3, 1.0), (1 / 2, 0.7))
-Y_LINES_OTHER = ((1 / 3, 1.0), (1 / 2, 0.85), (2 / 3, 1.0))
+PHI = 0.381966
+LINES_MODE = "thirds"  # thirds | phi (0.382 / 0.618 instead) | both
+SYM_MIN = 0.55  # mirror similarity of the DINOv2 patch tokens above which a scene is symmetric
+SYM_SIGMA = 0.05  # crop centre vs symmetry axis (fraction of the crop width)
+SYM_CENTRE_W = 1.0  # weight of the centre line in a symmetric scene (thirds keep SYM_THIRD_W)
+SYM_THIRD_W = 0.5
+HORIZON_SIGMA = 0.06
+HORIZON_OTHER_W = 0.6  # the line that is not preferred by the sky / ground texture
+BAL_SCALE = 0.30  # centre-of-mass offset (crop units) at which E_balance reaches 0
+FILL_F0 = 0.35  # preferred share of the crop that the must-keep union takes
+FILL_SIGMA = 0.7  # in natural-log units of the share
+LEAD2_MIN_OFF = 0.08  # saliency centre of mass vs box centre (box width) before a direction exists
+_X_BASE = ((1 / 3, 1.0), (1 / 2, 0.85), (2 / 3, 1.0))
+_Y_P_BASE = ((1 / 3, 1.0), (1 / 2, 0.7))
+_Y_O_BASE = ((1 / 3, 1.0), (1 / 2, 0.85), (2 / 3, 1.0))
+
+
+def _lines(base: tuple, centre_w: float | None = None, third_w: float | None = None) -> tuple:
+    out = []
+    for pos, wt in base:
+        if pos == 1 / 2 and centre_w is not None:
+            wt = centre_w
+        elif pos != 1 / 2 and third_w is not None:
+            wt = wt * third_w
+        out.append((pos, wt))
+    if LINES_MODE in ("phi", "both"):
+        phi = [(PHI, 1.0), (1 - PHI, 1.0)]
+        if LINES_MODE == "phi":
+            out = [(p, w) for p, w in out if p == 1 / 2] + phi
+        else:
+            out += phi
+    return tuple(out)
+
+
+X_LINES = _X_BASE
+Y_LINES_PERSON = _Y_P_BASE
+Y_LINES_OTHER = _Y_O_BASE
 THIRDS_SIGMA = 0.07
 HALO_MIN_OUT = 1  # patches outside the crop before `subject_may_be_cut` (fitted on train)
-HALO_MIN_FRAC = 0.0
+HALO_MIN_FRAC = 0.03  # fraction of the halo patches outside the crop (T29, train fit)
+# T29 step B (fitted on the enlarged TRAIN set; scripts/eval_crop_train.py)
+CROWD_MIN = 3  # unselected people before a scene counts as a crowd
+STRANGER_STEP = 0.5  # E_strangers loses this much per cut stranger
+CROWD_STRANGER_W = 3.0  # weight multiplier of E_strangers in a crowd
+ENCLOSE_INSIDE = 0.8  # share of the selected box that lies inside the enclosing detection
+ENCLOSE_AREA = 1.2  # the enclosing detection is at least this much bigger
+ENCLOSE_PAD = 0.04  # grow the enclosing detection by this share of its size before testing a cut
+ENCLOSE_COUNT = 1.0  # a cut person that ENCLOSES a selected subject counts as this many strangers
+CROWD_HALO_MIN_OUT = 1  # `HALO_MIN_OUT` in a crowd
+CROWD_HALO_MIN_FRAC = 0.2  # `HALO_MIN_FRAC` in a crowd
+PEAK_CUT_MIN = 0.15  # saliency peak holding a selected subject: flag when more is cut
+COMP_MODE = "iou"  # how the alternatives are chosen: iou | type | size | both
+COMP_GAP = 0.15  # an alternative must score within this of the top-1
+COMP_IOU = 0.90  # ... and may overlap the picks up to this much (type / size modes)
+TIGHT_REL = 0.80  # "tighter" = width below this x the top-1 width
+LOOSE_REL = 1.25
 
 
 @dataclass
@@ -215,6 +278,9 @@ class Scene:
     saliency: np.ndarray | None = None
     horizon: tuple[float, float] | None = None  # (y normalised, tilt degrees)
     same_ref: tuple[float, float] | None = None  # burst: anchor offset (u, v) inside the crop of A
+    peak: tuple[float, float, float, float] | None = None  # saliency peak region
+    symmetry: tuple[float, float] | None = None  # (mirror similarity, axis x) of the tokens
+    horizon_pref: float | None = None  # 1/3 or 2/3: where the horizon should sit (texture)
 
     def __post_init__(self) -> None:
         self.cores = cores(self.selected, self.everything)
@@ -238,6 +304,30 @@ class Scene:
             s for s in self.everything
             if s.kind in ("face", "person") and s.sid not in sel_sids and s.area > 0
         ]  # fmt: skip
+        self.crowd = len(self.strangers) >= CROWD_MIN
+        # an unselected person / animal / object box that holds the centre of a (much smaller)
+        # selected subject is most likely the real subject (a click picked a nested detection):
+        # cutting it is a cut of the subject
+        self.enclosing = []
+        for st in self.everything:
+            if st.kind not in ("person", "animal", "object") or st.sid in sel_sids:
+                continue
+            if st.area <= 0 or any(st.box == sel.box for sel in self.selected):
+                continue
+            for sel in self.selected:
+                b, q = st.box, sel.box
+                iw = min(b[2], q[2]) - max(b[0], q[0])
+                ih = min(b[3], q[3]) - max(b[1], q[1])
+                inside = max(iw, 0.0) * max(ih, 0.0) / max(sel.area, 1e-12)
+                if inside >= ENCLOSE_INSIDE and st.area >= ENCLOSE_AREA * sel.area:
+                    self.enclosing.append(st)
+                    break
+        self.peak_has_sel = False
+        if self.peak is not None:
+            for sel in self.selected:
+                cx, cy = (sel.box[0] + sel.box[2]) / 2, (sel.box[1] + sel.box[3]) / 2
+                pk = self.peak
+                self.peak_has_sel |= pk[0] <= cx <= pk[2] and pk[1] <= cy <= pk[3]
         self.sat = (
             _Sat(self.saliency) if self.saliency is not None and np.size(self.saliency) else None
         )
@@ -276,6 +366,32 @@ class Scene:
         self.lead = None
         if len(self.selected) == 1 and self.selected[0].kind == "face":
             self.lead = self.selected[0]
+        self.sym_on = bool(self.symmetry and self.symmetry[0] >= SYM_MIN)
+        self.sal_x = self.sal_y = None
+        if self.sat is not None:
+            gh, gw = self.sat.gh, self.sat.gw
+            sal = np.asarray(self.saliency, dtype=np.float64)
+            xs = (np.arange(gw) + 0.5) / gw
+            ys = (np.arange(gh) + 0.5) / gh
+            self.sal_x = _Sat(sal * xs[None, :])
+            self.sal_y = _Sat(sal * ys[:, None])
+        # direction of an animal / action subject: which side of its box holds the saliency
+        self.lead2 = None
+        if len(self.selected) == 1 and self.selected[0].kind in ("animal", "person", "object"):
+            sub = self.selected[0]
+            if self.saliency is not None and np.size(self.saliency) and sub.select_mode != "face":
+                sal = np.asarray(self.saliency, dtype=np.float64)
+                gh, gw = sal.shape
+                b = sub.box
+                j0, j1 = int(b[0] * gw), max(int(math.ceil(b[2] * gw)), int(b[0] * gw) + 1)
+                i0, i1 = int(b[1] * gh), max(int(math.ceil(b[3] * gh)), int(b[1] * gh) + 1)
+                part = sal[i0:i1, j0:j1]
+                if part.sum() > 0:
+                    cols = ((np.arange(j0, j1) + 0.5) / gw)
+                    com = float((part.sum(0) * cols).sum() / part.sum())
+                    off = (com - (b[0] + b[2]) / 2) / max(b[2] - b[0], 1e-6)
+                    if abs(off) > LEAD2_MIN_OFF:
+                        self.lead2 = (1 if off > 0 else -1, (b[0] + b[2]) / 2)
 
     # -- hard constraints --
     def feasible_mask(self, x0, y0, x1, y1) -> np.ndarray:
@@ -318,9 +434,23 @@ class Scene:
             if not (m & inside).any():
                 continue
             e = _dilate(m)
-            if int((e & ~inside).sum()) >= max(HALO_MIN_OUT, HALO_MIN_FRAC * n):
+            need = CROWD_HALO_MIN_OUT if self.crowd else HALO_MIN_OUT
+            frac = CROWD_HALO_MIN_FRAC if self.crowd else HALO_MIN_FRAC
+            if int((e & ~inside).sum()) >= max(need, frac * n):
                 return True
         return False
+
+    def peak_cut(self, x0: float, y0: float, x1: float, y1: float) -> bool:
+        """The saliency peak region holds a selected subject and the crop cuts more of it than
+        `PEAK_CUT_MIN` (a subject larger than its detection, e.g. a face on a bigger object)."""
+        if self.peak is None or not self.peak_has_sel:
+            return False
+        pk = self.peak
+        iw = min(x1, pk[2]) - max(x0, pk[0])
+        ih = min(y1, pk[3]) - max(y0, pk[1])
+        inside = max(iw, 0.0) * max(ih, 0.0)
+        area = max((pk[2] - pk[0]) * (pk[3] - pk[1]), 1e-12)
+        return 1.0 - inside / area > PEAK_CUT_MIN
 
     # -- soft terms --
     def terms(self, x0, y0, x1, y1) -> dict[str, np.ndarray]:
@@ -334,8 +464,9 @@ class Scene:
         else:
             u = (self.anchor[0] - x0) / w
             v = (self.anchor[1] - y0) / h
-            ex = _line_score(u, X_LINES)
-            ey = _line_score(v, Y_LINES_PERSON if self.anchor_person else Y_LINES_OTHER)
+            xl = _lines(_X_BASE, SYM_CENTRE_W, SYM_THIRD_W) if self.sym_on else _lines(_X_BASE)
+            ex = _line_score(u, xl)
+            ey = _line_score(v, _lines(_Y_P_BASE if self.anchor_person else _Y_O_BASE))
             t["thirds"] = (ex + ey) / 2
         # headroom
         if self.head_top is None:
@@ -380,7 +511,21 @@ class Scene:
             ih = np.clip(np.minimum(y1, b[3]) - np.maximum(y0, b[1]), 0, None)
             f = iw * ih / s.area
             ncut += ((f > 0.05) & (f < 0.95)).astype(float)
-        t["strangers"] = np.clip(1.0 - 0.5 * ncut, 0.0, 1.0)
+        ecut = np.zeros(n)
+        epers = np.zeros(n)
+        for st in self.enclosing:
+            b = grown(st.box, ENCLOSE_PAD)  # detection boxes are +-2 % of the real extent
+            iw = np.clip(np.minimum(x1, b[2]) - np.maximum(x0, b[0]), 0, None)
+            ih = np.clip(np.minimum(y1, b[3]) - np.maximum(y0, b[1]), 0, None)
+            f = iw * ih / max((b[2] - b[0]) * (b[3] - b[1]), 1e-12)
+            hit = ((f > 0.02) & (f < 0.98)).astype(float)
+            ecut += hit
+            if st.kind == "person":
+                epers += hit  # people are already counted once as strangers above
+        t["ecut"] = ecut
+        ncut = ncut + ENCLOSE_COUNT * ecut - epers
+        t["ncut"] = ncut
+        t["strangers"] = np.clip(1.0 - STRANGER_STEP * ncut, 0.0, 1.0)
         # clearance
         if self.R is None:
             t["clear"] = one.copy()
@@ -424,6 +569,45 @@ class Scene:
             clean = (n_in == 0) | (e_in == pe[-1, -1])
             hc = np.minimum(hc, np.where(clean, 1.0, 0.0))
         t["halo"] = hc
+        # --- T29 terms (weight 0 unless fitted on) ---
+        if self.R is not None:
+            ar = max((self.R[2] - self.R[0]) * (self.R[3] - self.R[1]), 1e-9)
+            lf = np.log(np.maximum(ar / (w * h), 1e-9) / FILL_F0)
+            t["fill"] = np.exp(-(lf**2) / (2 * FILL_SIGMA**2))
+        else:
+            t["fill"] = one.copy()
+        if self.horizon is not None:
+            yh = (self.horizon[0] - y0) / h
+            pref = self.horizon_pref
+            lines = (
+                ((1 / 3, 1.0), (2 / 3, 1.0)) if pref is None
+                else ((pref, 1.0), (1 - pref, HORIZON_OTHER_W))
+            )  # fmt: skip
+            hv = _line_score(yh, lines, HORIZON_SIGMA)
+            t["hthirds"] = np.where((yh > 0.05) & (yh < 0.95), hv, 1.0)
+        else:
+            t["hthirds"] = one.copy()
+        if self.sym_on:
+            cx = (x0 + x1) / 2
+            t["sym"] = np.exp(-(((cx - self.symmetry[1]) / w) ** 2) / (2 * SYM_SIGMA**2))
+        else:
+            t["sym"] = one.copy()
+        if self.sal_x is not None:
+            m = self.sat.mass(x0, y0, x1, y1)
+            ok = m > 1e-9
+            mx = self.sal_x.mass(x0, y0, x1, y1)
+            my = self.sal_y.mass(x0, y0, x1, y1)
+            dx = np.where(ok, mx / np.maximum(m, 1e-12) - (x0 + x1) / 2, 0.0) / w
+            dy = np.where(ok, my / np.maximum(m, 1e-12) - (y0 + y1) / 2, 0.0) / h
+            t["balance"] = np.clip(1.0 - np.hypot(dx, dy) / BAL_SCALE, 0.0, 1.0)
+        else:
+            t["balance"] = one.copy()
+        t["lead2"] = one.copy()
+        if self.lead2 is not None:
+            d, cx0 = self.lead2
+            ahead = (x1 - cx0) if d > 0 else (cx0 - x0)
+            behind = (cx0 - x0) if d > 0 else (x1 - cx0)
+            t["lead2"] = np.where(ahead >= behind, 1.0, 0.5)
         t["size"] = np.sqrt(w * h)
         # horizon
         if self.horizon is None:
@@ -439,11 +623,15 @@ class Scene:
         return t
 
     def total(self, t: dict[str, np.ndarray]) -> np.ndarray:
-        wts = dict(CROP_WEIGHTS)
+        wts = current_weights()
+        if self.crowd and CROWD_STRANGER_W != 1.0:
+            wts["strangers"] *= CROWD_STRANGER_W
+            tot = sum(wts.values())
+            wts = {k: v / tot for k, v in wts.items()}
         if "same" in t:
             wts = {k: v * (1 - SAME_WEIGHT) for k, v in wts.items()}
             wts["same"] = SAME_WEIGHT
-        out = np.zeros(next(iter(t.values())).shape)
+        out = np.zeros(t["thirds"].shape)
         for k, v in wts.items():
             out += v * t[k]
         return out
@@ -470,10 +658,10 @@ def _box_sum(p: np.ndarray, i0, i1, j0, j1) -> np.ndarray:
     return p[i1, j1] - p[i0, j1] - p[i1, j0] + p[i0, j0]
 
 
-def _line_score(u: np.ndarray, lines) -> np.ndarray:
+def _line_score(u: np.ndarray, lines, sigma: float = THIRDS_SIGMA) -> np.ndarray:
     best = np.zeros(u.shape)
     for pos, wt in lines:
-        best = np.maximum(best, wt * np.exp(-((u - pos) ** 2) / (2 * THIRDS_SIGMA**2)))
+        best = np.maximum(best, wt * np.exp(-((u - pos) ** 2) / (2 * sigma**2)))
     return best
 
 
@@ -600,20 +788,103 @@ def suggest_ratio(
     top = np.argpartition(-obj, keep - 1)[:keep] if keep < len(obj) else np.arange(len(obj))
     order = top[np.argsort(-obj[top], kind="stable")]
     order = order[np.isfinite(obj[order])]
-    picks = _diverse(order, X0, Y0, X1, Y1, n)
+    picks = _alternatives(scene, order, obj, X0, Y0, X1, Y1, W, t, n, infeasible)
+    free_alt = bool(
+        not infeasible and np.any(np.isfinite(obj) & (t["ncut"] == 0)) and bool(scene.strangers)
+    )
     ranked: list[tuple[float, Candidate]] = []
     for i in picks:
         x0, y0, w = float(X0[i]), float(Y0[i]), float(W[i])
         x0, y0, w, o = _refine(scene, k, x0, y0, w, step, infeasible)
-        ranked.append((o, _finish(scene, ratio, x0, y0, w, k, infeasible)))
+        ranked.append((o, _finish(scene, ratio, x0, y0, w, k, infeasible, free_alt)))
     # refinement can only improve the objective; order by it (covered area first when infeasible)
     ranked.sort(key=lambda t: -t[0])
     out = [c for _, c in ranked]
     return SuggestResult(out, infeasible, (a, b), ratio.text())
 
 
+def _overlap_iou(x0, y0, x1, y1, i: int, j: int) -> float:
+    iw = min(x1[i], x1[j]) - max(x0[i], x0[j])
+    ih = min(y1[i], y1[j]) - max(y0[i], y0[j])
+    inter = max(iw, 0.0) * max(ih, 0.0)
+    union = (x1[i] - x0[i]) * (y1[i] - y0[i]) + (x1[j] - x0[j]) * (y1[j] - y0[j]) - inter
+    return inter / union if union > 0 else 0.0
+
+
+def _comp_type(scene: Scene, x0, y0, x1, y1) -> np.ndarray:
+    """Composition type of every candidate: 0 thirds, 1 centred, 2 other (where the subject
+    anchor, else the middle of the saliency peak, sits inside the crop)."""
+    if scene.anchor is not None:
+        ax, ay = scene.anchor
+    elif scene.peak is not None:
+        ax, ay = (scene.peak[0] + scene.peak[2]) / 2, (scene.peak[1] + scene.peak[3]) / 2
+    else:
+        return np.full(x0.shape, 2)
+    u = (ax - x0) / (x1 - x0)
+    v = (ay - y0) / (y1 - y0)
+    third = (np.minimum(np.abs(u - 1 / 3), np.abs(u - 2 / 3)) <= 0.06) | (
+        np.minimum(np.abs(v - 1 / 3), np.abs(v - 2 / 3)) <= 0.06
+    )
+    centred = (np.abs(u - 0.5) <= 0.08) & (np.abs(v - 0.5) <= 0.15)
+    return np.where(centred, 1, np.where(third, 0, 2))
+
+
+def _alternatives(
+    scene: Scene, order, obj, X0, Y0, X1, Y1, W, t, n: int, infeasible: bool
+) -> list[int]:
+    """The candidates to show: the best one, then (COMP_MODE) alternatives of another composition
+    type (thirds / centred) and size (tighter / looser), then the old IoU-diverse fill. A
+    stranger-free alternative is always among them when one exists."""
+    picks = _diverse(order, X0, Y0, X1, Y1, n)
+    if COMP_MODE == "iou" and not (scene.strangers and not infeasible) or not len(order):
+        return picks
+    top = int(order[0])
+    chosen = [top]
+    ok = order[np.isfinite(obj[order])]
+    floor = obj[top] - COMP_GAP
+    pool = [int(i) for i in ok if obj[i] >= floor] if not infeasible else []
+
+    def take(cond) -> None:
+        if len(chosen) >= n:
+            return
+        for i in pool:
+            if i in chosen or not cond(i):
+                continue
+            if all(_overlap_iou(X0, Y0, X1, Y1, i, j) < COMP_IOU for j in chosen):
+                chosen.append(i)
+                return
+
+    if scene.strangers and not infeasible and t["ncut"][top] > 0:
+        pool_all = [int(i) for i in ok if t["ncut"][i] == 0]
+        for i in pool_all:
+            if all(_overlap_iou(X0, Y0, X1, Y1, i, j) < COMP_IOU for j in chosen):
+                chosen.append(i)
+                break
+    if COMP_MODE in ("type", "both"):
+        ty = _comp_type(scene, X0, Y0, X1, Y1)
+        take(lambda i: ty[i] != ty[top])
+    if COMP_MODE in ("size", "both"):
+        take(lambda i: W[i] < TIGHT_REL * W[top])
+        take(lambda i: W[i] > LOOSE_REL * W[top])
+    for i in picks:  # fill with the IoU-diverse ones
+        if len(chosen) >= n:
+            break
+        if i not in chosen and all(
+            _overlap_iou(X0, Y0, X1, Y1, i, j) < DIVERSITY_IOU for j in chosen
+        ):
+            chosen.append(i)
+    return chosen
+
+
 def _finish(
-    scene: Scene, ratio: Ratio, x0: float, y0: float, w: float, k: float, infeasible: bool
+    scene: Scene,
+    ratio: Ratio,
+    x0: float,
+    y0: float,
+    w: float,
+    k: float,
+    infeasible: bool,
+    free_alt: bool = False,
 ) -> Candidate:
     fw, fh = scene.fw, scene.fh
     rect = Rect(x0, y0, min(1.0, x0 + w), min(1.0, y0 + w * k))
@@ -629,10 +900,15 @@ def _finish(
     warns: list[str] = []
     if infeasible:
         warns.append("subjects_do_not_fit")
-    if scene.halo_cut(snapped.x0, snapped.y0, snapped.x1, snapped.y1):
+    cut = scene.halo_cut(snapped.x0, snapped.y0, snapped.x1, snapped.y1)
+    cut = cut or scene.peak_cut(snapped.x0, snapped.y0, snapped.x1, snapped.y1)
+    cut = cut or terms.get("ecut", 0.0) > 0  # a person enclosing the selection is cut
+    if cut and "subject_may_be_cut" not in warns:
         warns.append("subject_may_be_cut")
     if scene.strangers and terms["strangers"] < 1.0:
         warns.append("unselected_person_cut")
+        if free_alt:
+            warns.append("stranger_free_alternative")
     if scene.persons and terms["cut"] < 1.0:
         warns.append("limb_cut")
     if scene.horizon is not None and abs(scene.horizon[1]) >= 1.0:

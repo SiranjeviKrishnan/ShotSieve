@@ -336,7 +336,7 @@
     if (c && C.source === "ai") {
       for (const w of c.warnings) {
         if (w === "subjects_do_not_fit") continue;
-        parts.push(w === "subject_may_be_cut" ? "An edge may cut through part of a selected subject." : w === "unselected_person_cut" ? "Cuts through a person you did not select." : w === "limb_cut" ? "Crop edge falls on a joint." : w.startsWith("horizon_tilted") ? "Horizon tilted " + w.replace("horizon_tilted_", "").replace("deg", "°") + " (not corrected)." : w.startsWith("auto_dropped") ? "Not everyone fits: the most prominent subjects are kept." : w);
+        parts.push(w === "subject_may_be_cut" ? "An edge may cut through part of a selected subject." : w === "unselected_person_cut" ? "Cuts through a person you did not select." : w === "stranger_free_alternative" ? "Another suggestion avoids cutting that person." : w === "limb_cut" ? "Crop edge falls on a joint." : w.startsWith("horizon_tilted") ? "Horizon tilted " + w.replace("horizon_tilted_", "").replace("deg", "°") + " (not corrected)." : w.startsWith("auto_dropped") ? "Not everyone fits: the most prominent subjects are kept." : w);
       }
     }
     el.textContent = parts.join(" ");

@@ -63,70 +63,108 @@ def build(root: Path, wanted: list[str]):
     return folder, labels, groups
 
 
+KEYS = (
+    "pairs", "containment", "no_cut_without_warning", "silent_miss", "flagged_miss", "face_cut",
+    "stranger_cut_rate", "stranger_pairs", "ref_best_rate", "ref_gap", "contain_gain",
+    "person_recall", "click_rate", "point_contains_rate", "point_region_contains_rate",
+    "point_iou_rate", "false_alarm_rate", "infeasible_flag_rate",
+)  # fmt: skip
+
+
+def apply_overrides(items: list[str]) -> None:
+    mods = {"cs": ce.pcrop.cs, "pf": ce.pcrop.patch_features, "pc": ce.pcrop}
+    for item in items:
+        key, val = item.split("=", 1)
+        mod, name = key.split(".", 1)
+        old = getattr(mods[mod], name)
+        new = json.loads(val)
+        setattr(mods[mod], name, {**old, **new} if isinstance(old, dict) else type(old)(new))
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out")
     ap.add_argument("--sets", default="crop,crop_h,crop2,crop3")
     ap.add_argument("--root", default=str(ROOT / "data" / "tmp" / "crop_train_env"))
+    ap.add_argument("--set", action="append", default=[], metavar="MOD.NAME=VALUE",
+                    help="override a module constant, e.g. cs.HALO_MIN_OUT=2 (cs = crop_score, "
+                    "pf = patch_features, pc = crop); several allowed")  # fmt: skip
+    ap.add_argument(
+        "--weights", help="JSON from fit_crop_t29.py --out: scorer weights + lines mode"
+    )
+    ap.add_argument("--sweep", help="JSON file: a list of override lists, run one after another")
+    ap.add_argument("--all-only", action="store_true", help="skip the per-set tables")
     a = ap.parse_args()
+    if a.weights:
+        wj = json.loads(Path(a.weights).read_text())
+        for k, v in wj["raw"].items():
+            if k in ce.pcrop.cs.T29_WEIGHTS:
+                ce.pcrop.cs.T29_WEIGHTS[k] = v
+            else:
+                ce.pcrop.cs._RAW_WEIGHTS[k] = v
+        ce.pcrop.cs.LINES_MODE = wj.get("lines", "thirds")
     folder, labels, groups = build(Path(a.root), a.sets.split(","))
     clicks = json.loads((FIX / "crop3" / "point_clicks.json").read_text())
     real_point = ce.pcrop.point_subject
+    memo: dict = {}
 
     def point_subject(fo, cache, fid, path, px, py, settings):
         n = Path(path).name
-        if n.startswith("crop3__") and n[7:] in clicks:
-            w, h = labels[n]["w"], labels[n]["h"]
-            cx, cy = clicks[n[7:]]["point_px"]
-            px, py = cx / w, cy / h
-        return real_point(fo, cache, fid, path, px, py, settings)
+        k = (n, round(px, 5), round(py, 5))
+        if k not in memo:
+            if n.startswith("crop3__") and n[7:] in clicks:
+                w, h = labels[n]["w"], labels[n]["h"]
+                cx, cy = clicks[n[7:]]["point_px"]
+                px, py = cx / w, cy / h
+            memo[k] = real_point(fo, cache, fid, path, px, py, settings)
+        return memo[k]
 
     ce.pcrop.point_subject = point_subject
     env = ce.Env(folder, sorted(labels), Settings())
-    res: dict[str, dict] = {}
+    runs = json.loads(Path(a.sweep).read_text()) if a.sweep else [[]]
+    defaults = {
+        m: dict(vars(mod))
+        for m, mod in (("cs", ce.pcrop.cs), ("pf", ce.pcrop.patch_features), ("pc", ce.pcrop))
+    }
     try:
-        allnames = sorted(labels)
-        res["ALL"] = ce.evaluate(env, allnames, labels)
-        for tag, names in groups.items():
-            res[tag] = ce.evaluate(env, sorted(names), labels)
+        for extra in runs:
+            for m, mod in (("cs", ce.pcrop.cs), ("pf", ce.pcrop.patch_features), ("pc", ce.pcrop)):
+                for k, v in defaults[m].items():
+                    if k.isupper():
+                        setattr(mod, k, v)
+            apply_overrides([*a.set, *extra])
+            if any(x.startswith(("pf.", "pc.")) for x in [*a.set, *extra]):
+                env._sets.clear()  # detection-level change: detect again
+                memo.clear()
+            res: dict[str, dict] = {"ALL": ce.evaluate(env, sorted(labels), labels)}
+            if not a.all_only:
+                for tag, names in groups.items():
+                    res[tag] = ce.evaluate(env, sorted(names), labels)
+            if a.sweep:
+                st = res["ALL"]
+                print(json.dumps(extra), {k: round(st[k], 3) for k in KEYS}, flush=True)
+                continue
+            for tag, st in res.items():
+                print(tag, {k: round(st[k], 3) for k in KEYS})
+            full = res["ALL"]
+            print("verdicts", ce.verdicts(full))
+            print("silent:", [f for f in full["fails"] if "SILENT" in f])
+            print("stranger pairs:", full["stranger_cut_pairs"])
+            print("false alarms:", full["false_alarm_pairs"])
+            if a.out:
+                skip_keys = ("ref_iou_top1", "ref_iou_centre")
+                Path(a.out).write_text(
+                    json.dumps(
+                        {
+                            t: {k: v for k, v in s.items() if k not in skip_keys}
+                            for t, s in res.items()
+                        },
+                        indent=1,
+                        default=float,
+                    )
+                )
     finally:
         env.close()
-    keys = (
-        "pairs",
-        "containment",
-        "containment_raw",
-        "no_cut_without_warning",
-        "silent_miss",
-        "flagged_miss",
-        "face_cut",
-        "stranger_cut_rate",
-        "stranger_pairs",
-        "ref_best_rate",
-        "ref_gap",
-        "contain_gain",
-        "person_recall",
-        "click_rate",
-        "point_contains_rate",
-        "point_region_contains_rate",
-        "point_iou_rate",
-        "false_alarm_rate",
-        "infeasible_flag_rate",
-    )
-    for tag, st in res.items():
-        print(tag, {k: round(st[k], 3) for k in keys})
-    full = res["ALL"]
-    print("verdicts", ce.verdicts(full))
-    print("silent:", [f for f in full["fails"] if "SILENT" in f])
-    print("stranger pairs:", full["stranger_cut_pairs"])
-    if a.out:
-        Path(a.out).write_text(
-            json.dumps(
-                {t: {k: v for k, v in s.items() if k not in SKIP} for t, s in res.items()}
-                | {"fails": full["fails"]},
-                indent=1,
-                default=float,
-            )
-        )
 
 
 if __name__ == "__main__":

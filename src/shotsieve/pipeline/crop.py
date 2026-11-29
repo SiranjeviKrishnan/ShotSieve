@@ -34,7 +34,7 @@ from shotsieve.pipeline.thumbs import thumb_path, write_thumb
 
 log = get_logger("crop")
 
-CROP_DET_VERSION = "2"  # 2: subject extension + halo (Review #12 B1)
+CROP_DET_VERSION = "3"  # 2: subject extension + halo (Review #12 B1); 3: T29 symmetry, horizon side
 PREVIEW_EDGE = 1600
 FACE_SCORE = 0.6
 OBJ_SCORE = 0.45
@@ -193,6 +193,8 @@ class SubjectSet:
     peak: tuple[float, float, float, float] | None = None
     preview_wh: tuple[int, int] = (0, 0)
     det_version: str = ""
+    symmetry: tuple[float, float] | None = None  # (mirror similarity, axis x)
+    horizon_pref: float | None = None  # 1/3 or 2/3: from the sky / ground texture
 
     def by_sid(self) -> dict[str, Subject]:
         return {s.sid: s for s in self.subjects}
@@ -247,6 +249,33 @@ def detect_horizon(rgb: np.ndarray) -> tuple[float, float] | None:
         if ln > best_len:
             best, best_len = (((y1 + y2) / 2) / sh, ang), ln
     return best
+
+
+HORIZON_TEX_RATIO = 1.3  # one side must be this much more textured to pick a side
+
+
+def horizon_side(rgb: np.ndarray, hy: float) -> float | None:
+    """Where the horizon should sit: 1/3 when the ground (below) is the more textured side (it
+    gets two thirds of the frame), 2/3 when the sky is, None when they are alike."""
+    h, w = rgb.shape[:2]
+    s = 320 / max(h, w)
+    small = cv2.resize(
+        rgb, (max(1, round(w * s)), max(1, round(h * s))), interpolation=cv2.INTER_AREA
+    )
+    gray = cv2.cvtColor(small, cv2.COLOR_RGB2GRAY).astype(np.float32)
+    lap = np.abs(cv2.Laplacian(cv2.GaussianBlur(gray, (3, 3), 0), cv2.CV_32F))
+    sh = lap.shape[0]
+    y = int(round(hy * sh))
+    m = max(2, int(0.03 * sh))
+    up, down = lap[: max(1, y - m)], lap[min(sh - 1, y + m) :]
+    if up.size == 0 or down.size == 0:
+        return None
+    tu, td = float(up.mean()) + 1e-6, float(down.mean()) + 1e-6
+    if td / tu >= HORIZON_TEX_RATIO:
+        return 1 / 3
+    if tu / td >= HORIZON_TEX_RATIO:
+        return 2 / 3
+    return None
 
 
 def _link_faces(subjects: list[Subject]) -> None:
@@ -416,22 +445,27 @@ def detect_subjects(
             d["fw"], d["fh"], d["orientation"],
             tuple(d["horizon"]) if d.get("horizon") else None,
             tuple(d["peak"]) if d.get("peak") else None, tuple(d.get("preview_wh", (0, 0))), dv,
+            tuple(d["symmetry"]) if d.get("symmetry") else None, d.get("horizon_pref"),
         )  # fmt: skip
     rgb = preview_rgb(folder, image_id, path)
     fw, fh, o = read_image_facts(path)
     subjects, detector, sal, tokens = _detect(rgb, settings)
     horizon = detect_horizon(rgb)
     peak = patch_features.peak_region(sal) if sal is not None else None
+    sym = patch_features.symmetry(tokens) if tokens is not None else None
+    hpref = horizon_side(rgb, horizon[0]) if horizon else None
     if tokens is not None:
         _tokens.put(f"{path}|{fp}", tokens)
     data = {
         "subjects": [_subject_json(s) for s in subjects], "detector": detector, "fw": fw, "fh": fh,
         "orientation": o, "horizon": list(horizon) if horizon else None,
         "peak": list(peak) if peak else None, "preview_wh": [rgb.shape[1], rgb.shape[0]],
+        "symmetry": list(sym) if sym else None, "horizon_pref": hpref,
     }  # fmt: skip
     cache.put_subjects(path, fp, dv, data, sal)
     return SubjectSet(
-        subjects, sal, detector, fw, fh, o, horizon, peak, (rgb.shape[1], rgb.shape[0]), dv
+        subjects, sal, detector, fw, fh, o, horizon, peak, (rgb.shape[1], rgb.shape[0]), dv,
+        sym, hpref,
     )
 
 
@@ -637,6 +671,9 @@ def run_suggest(
         sset.saliency,
         sset.horizon,
         same_ref,
+        sset.peak,
+        sset.symmetry,
+        sset.horizon_pref,
     )
     return cs.suggest(scene, ratio, n, settings.crop_min_long_edge_px)
 
