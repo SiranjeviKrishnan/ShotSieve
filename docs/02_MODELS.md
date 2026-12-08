@@ -190,3 +190,6 @@ YuNet + SFace are unchanged and the cull still calls `FaceDetector.detect` (one 
 filename, size and sha256 per model and marks the folder as a bundle (`registry.bundled()`).
 Fetch the models for a build with `uv run python scripts/fetch_models.py`. Licences and citations:
 `THIRD_PARTY_NOTICES.md`.
+
+## T30 crop re-ranker (2026-12-08)
+Not a downloaded model: `src/shotsieve/pipeline/crop_rerank_v1.npz` (13.6 KB, in the package, so it ships in the app) holds a 50-weight ridge regression, its feature standardisation, alpha and a fixed 384 -> 16 projection of the DINOv2-small patch tokens (fp16). Made by `scripts/fit_crop_rerank.py` from our own labelled reference crops on the CC0 train images (no third-party weights, no GAIC), **ours, Apache-2.0**. numpy only at runtime and in training, no download. The projected tokens of an image are cached in its shoot's cull.db (`crop_tokens`, ~25 KB, keyed by the file fingerprint and the file's `version` string, so a refit invalidates them). If the file is missing or unreadable the hand-made scorer runs alone. The personal adapter state is a separate user file (`crop_personal.json`, see docs/11_CROP.md section 16.3). Cost: +1.2 ms per suggestion, +0.5 MB resident.

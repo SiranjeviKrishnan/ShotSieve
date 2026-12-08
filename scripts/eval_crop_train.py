@@ -72,7 +72,9 @@ KEYS = (
 
 
 def apply_overrides(items: list[str]) -> None:
-    mods = {"cs": ce.pcrop.cs, "pf": ce.pcrop.patch_features, "pc": ce.pcrop}
+    from shotsieve.pipeline import crop_rerank
+
+    mods = {"cs": ce.pcrop.cs, "pf": ce.pcrop.patch_features, "pc": ce.pcrop, "rr": crop_rerank}
     for item in items:
         key, val = item.split("=", 1)
         mod, name = key.split(".", 1)
@@ -88,7 +90,8 @@ def main() -> None:
     ap.add_argument("--root", default=str(ROOT / "data" / "tmp" / "crop_train_env"))
     ap.add_argument("--set", action="append", default=[], metavar="MOD.NAME=VALUE",
                     help="override a module constant, e.g. cs.HALO_MIN_OUT=2 (cs = crop_score, "
-                    "pf = patch_features, pc = crop); several allowed")  # fmt: skip
+                    "pf = patch_features, pc = crop, rr = crop_rerank, e.g. rr.ENABLED=false); "
+                    "several allowed")  # fmt: skip
     ap.add_argument(
         "--weights", help="JSON from fit_crop_t29.py --out: scorer weights + lines mode"
     )
@@ -122,16 +125,20 @@ def main() -> None:
     ce.pcrop.point_subject = point_subject
     env = ce.Env(folder, sorted(labels), Settings())
     runs = json.loads(Path(a.sweep).read_text()) if a.sweep else [[]]
-    defaults = {
-        m: dict(vars(mod))
-        for m, mod in (("cs", ce.pcrop.cs), ("pf", ce.pcrop.patch_features), ("pc", ce.pcrop))
-    }
+    from shotsieve.pipeline import crop_rerank
+
+    mod_list = (
+        ("cs", ce.pcrop.cs), ("pf", ce.pcrop.patch_features), ("pc", ce.pcrop),
+        ("rr", crop_rerank),
+    )  # fmt: skip
+    defaults = {m: {k: (dict(v) if isinstance(v, dict) else v) for k, v in vars(mod).items()}
+                for m, mod in mod_list}  # fmt: skip
     try:
         for extra in runs:
-            for m, mod in (("cs", ce.pcrop.cs), ("pf", ce.pcrop.patch_features), ("pc", ce.pcrop)):
+            for m, mod in mod_list:
                 for k, v in defaults[m].items():
                     if k.isupper():
-                        setattr(mod, k, v)
+                        setattr(mod, k, dict(v) if isinstance(v, dict) else v)
             apply_overrides([*a.set, *extra])
             if any(x.startswith(("pf.", "pc.")) for x in [*a.set, *extra]):
                 env._sets.clear()  # detection-level change: detect again

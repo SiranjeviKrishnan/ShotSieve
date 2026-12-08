@@ -195,6 +195,7 @@ class SubjectSet:
     det_version: str = ""
     symmetry: tuple[float, float] | None = None  # (mirror similarity, axis x)
     horizon_pref: float | None = None  # 1/3 or 2/3: from the sky / ground texture
+    ztokens: np.ndarray | None = None  # (gh, gw, 16) projected tokens for the re-ranker (T30)
 
     def by_sid(self) -> dict[str, Subject]:
         return {s.sid: s for s in self.subjects}
@@ -440,13 +441,15 @@ def detect_subjects(
     hit = cache.get_subjects(path)
     if hit and hit["fp"] == fp and hit["det_version"] == dv:
         d = hit["data"]
-        return SubjectSet(
+        out = SubjectSet(
             [_subject_from_json(s) for s in d["subjects"]], hit["saliency"], d.get("detector"),
             d["fw"], d["fh"], d["orientation"],
             tuple(d["horizon"]) if d.get("horizon") else None,
             tuple(d["peak"]) if d.get("peak") else None, tuple(d.get("preview_wh", (0, 0))), dv,
             tuple(d["symmetry"]) if d.get("symmetry") else None, d.get("horizon_pref"),
         )  # fmt: skip
+        out.ztokens = _ztokens(folder, cache, image_id, path, fp, settings, None)
+        return out
     rgb = preview_rgb(folder, image_id, path)
     fw, fh, o = read_image_facts(path)
     subjects, detector, sal, tokens = _detect(rgb, settings)
@@ -463,10 +466,45 @@ def detect_subjects(
         "symmetry": list(sym) if sym else None, "horizon_pref": hpref,
     }  # fmt: skip
     cache.put_subjects(path, fp, dv, data, sal)
-    return SubjectSet(
+    out = SubjectSet(
         subjects, sal, detector, fw, fh, o, horizon, peak, (rgb.shape[1], rgb.shape[0]), dv,
         sym, hpref,
     )
+    out.ztokens = _ztokens(folder, cache, image_id, path, fp, settings, tokens)
+    return out
+
+
+def _ztokens(
+    folder: str | Path,
+    cache: Cache,
+    image_id: int,
+    path: str,
+    fp: str,
+    settings: Settings,
+    tokens: np.ndarray | None,
+) -> np.ndarray | None:
+    """The projected tokens of the re-ranker: from the cache, else from the tokens of this very
+    detection (no extra model pass), else (an older cache) one DINOv2 pass, stored for next time.
+    None without the model file, without DINOv2, or on a failure (the hand-made scorer then runs
+    alone)."""
+    from shotsieve.pipeline import crop_rerank
+
+    model = crop_rerank.active()
+    if model is None:
+        return None
+    z = cache.get_crop_tokens(path, fp, model.version)
+    if z is not None:
+        return z
+    try:
+        tok = tokens if tokens is not None else _tokens_for(folder, image_id, path, settings)
+        if tok is None:
+            return None
+        z = model.project(tok)
+        cache.put_crop_tokens(path, fp, model.version, z)
+        return z
+    except Exception as exc:  # noqa: BLE001 - the re-ranker is optional
+        log.warning("crop tokens failed: %s", exc)
+        return None
 
 
 def detect_many(
@@ -665,6 +703,7 @@ def run_suggest(
     settings: Settings,
     extra: list[Subject] | None = None,
     same_ref: tuple[float, float] | None = None,
+    adapter: Any = None,
 ) -> cs.SuggestResult:
     scene = cs.Scene(
         selected,
@@ -677,6 +716,8 @@ def run_suggest(
         sset.peak,
         sset.symmetry,
         sset.horizon_pref,
+        ztokens=sset.ztokens,
+        adapter=adapter,
     )
     return cs.suggest(scene, ratio, n, settings.crop_min_long_edge_px)
 
@@ -718,13 +759,14 @@ def suggest_crops(
     auto = not selected
     if auto:
         selected = auto_selection(sset)
-    res = run_suggest(sset, selected, r, n, settings, extra=pts)
+    adapter = _adapter()
+    res = run_suggest(sset, selected, r, n, settings, extra=pts, adapter=adapter)
     dropped = 0
     if auto and res.infeasible and len(selected) > 1:
         # automatic selection only: when everyone cannot fit, keep the most prominent subjects
         order = sorted(selected, key=lambda s: -s.area)
         for k in range(len(order) - 1, 0, -1):
-            res2 = run_suggest(sset, order[:k], r, n, settings, extra=pts)
+            res2 = run_suggest(sset, order[:k], r, n, settings, extra=pts, adapter=adapter)
             if not res2.infeasible:
                 res, selected, dropped = res2, order[:k], len(order) - k
                 break
@@ -733,6 +775,7 @@ def suggest_crops(
             c.warnings.append(f"auto_dropped_{dropped}")
     if log_event:
         cache.crop_log(image_id, "suggest", None, r.text(), None)
+        _remember_suggestion(cache, image_id, r.text(), res, subjects, points, select_modes, ubox)
     return {
         "candidates": [_candidate_json(c, sset) for c in res.candidates],
         "ratio": r.text(), "ratio_px": list(res.ratio_px) if res.ratio_px else None,
@@ -740,6 +783,77 @@ def suggest_crops(
         "selected": [_subject_json(s) for s in selected],
         "horizon_tilt": None if not sset.horizon else round(sset.horizon[1], 2),
     }  # fmt: skip
+
+
+# ---- personal adapter (T30) ------------------------------------------------------------------
+
+
+def _adapter() -> Any:
+    """The personal crop adapter when it is active (>= 30 learned events), else None."""
+    try:
+        from shotsieve.pipeline import crop_personal
+
+        a = crop_personal.load()
+        return a if a.active() else None
+    except Exception as exc:  # noqa: BLE001 - the adapter is optional
+        log.warning("crop adapter unavailable: %s", exc)
+        return None
+
+
+def _remember_suggestion(cache, image_id, ratio, res, subjects, points, select_modes, ubox) -> None:
+    """Keep the shown candidates' features (and how the scene was built) so that the next Apply /
+    adjust / Reject of this image can be learned from. Never raises."""
+    try:
+        feats = [c.feat for c in res.candidates]
+        if feats and all(f is not None for f in feats):
+            cache.put_crop_feats(
+                image_id, ratio,
+                {"feats": feats, "args": {
+                    "subjects": list(subjects or []), "points": [list(p) for p in points or []],
+                    "select_modes": dict(select_modes or {}), "boxes": [list(b) for b in ubox]}},
+            )  # fmt: skip
+    except Exception as exc:  # noqa: BLE001
+        log.warning("crop suggestion not remembered: %s", exc)
+
+
+def _rect_features(folder, cache, image_id, path, settings, last, rect) -> list[float] | None:
+    """Base features of an arbitrary crop `rect` in the scene of the last suggestion."""
+    from shotsieve.pipeline import crop_rerank
+
+    a = last["args"]
+    sset = detect_subjects(folder, cache, image_id, path, settings)
+    pts = [point_subject(folder, cache, image_id, path, x, y, settings) for x, y in a["points"]]
+    pts += [
+        user_box_subject(folder, image_id, path, tuple(b), settings) for b in a.get("boxes", [])
+    ]
+    selected = _selection(sset, a["subjects"], pts, a["select_modes"]) or auto_selection(sset)
+    scene = cs.Scene(
+        selected, [*sset.subjects, *pts], sset.fw, sset.fh, sset.saliency, sset.horizon, None,
+        sset.peak, sset.symmetry, sset.horizon_pref, ztokens=sset.ztokens,
+    )  # fmt: skip
+    x0, y0, x1, y1 = (np.array([float(v)]) for v in rect)
+    t = scene.terms(x0, y0, x1, y1)
+    return [round(float(v), 5) for v in crop_rerank.base_features(scene, x0, y0, x1, y1, t)[0]]
+
+
+def _learn(
+    folder, cache, image_id, path, settings, action, ratio, rank, rect=None, source="ai"
+) -> None:
+    """Online update of the personal adapter from one user event. Never raises."""
+    try:
+        from shotsieve.pipeline import crop_personal
+
+        last = cache.last_crop_feats(image_id)
+        if not last or (ratio and last.get("ratio") != ratio):
+            return
+        feats = last["feats"]
+        if action == "adjust":
+            pos = _rect_features(folder, cache, image_id, path, settings, last, rect)
+            crop_personal.learn(feats, rank, pos, "adjust")
+        else:
+            crop_personal.learn(feats, rank, None, action)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("crop adapter not updated: %s", exc)
 
 
 # ---- versions + XMP --------------------------------------------------------------------------
@@ -1097,6 +1211,12 @@ def accept(
     )
     cache.crop_log(image_id, "adjust" if source == "ai_adjusted" else "accept",
                    list(snapped.as_tuple()), rt.text(), alt_rank)  # fmt: skip
+    if source in ("ai", "ai_adjusted"):
+        _learn(
+            folder, cache, image_id, path, settings,
+            "adjust" if source == "ai_adjusted" else "accept", rt.text(), alt_rank,
+            list(snapped.as_tuple()),
+        )  # fmt: skip
     out["rect"] = list(snapped.as_tuple())
     return out
 
@@ -1104,6 +1224,8 @@ def accept(
 def reject(cache: Cache, image_id: int, alt_rank: int | None = None) -> dict[str, Any]:
     """Dismiss a suggestion: the image keeps its previous crop state; the event is logged."""
     cache.crop_log(image_id, "reject", None, None, alt_rank)
+    if alt_rank is not None:
+        _learn(None, cache, image_id, "", None, "reject", None, alt_rank)
     return {"ok": True}
 
 

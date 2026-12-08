@@ -155,6 +155,7 @@ class Candidate:
     terms: dict[str, float]
     warnings: list[str] = field(default_factory=list)
     rect_px: tuple[int, int, int, int] | None = None
+    feat: list[float] | None = None  # base features of the crop (personal adapter, T30)
 
 
 @dataclass
@@ -293,6 +294,8 @@ class Scene:
     peak: tuple[float, float, float, float] | None = None  # saliency peak region
     symmetry: tuple[float, float] | None = None  # (mirror similarity, axis x) of the tokens
     horizon_pref: float | None = None  # 1/3 or 2/3: where the horizon should sit (texture)
+    ztokens: np.ndarray | None = None  # (gh, gw, 16) projected DINOv2 tokens (T30 re-ranker)
+    adapter: object | None = None  # personal crop adapter (T30), see pipeline/crop_personal.py
 
     def __post_init__(self) -> None:
         self.cores = cores(self.selected, self.everything)
@@ -777,7 +780,10 @@ def _diverse(order: np.ndarray, x0, y0, x1, y1, n: int, thr: float = DIVERSITY_I
     return picks
 
 
-def _refine(scene: Scene, k: float, x0: float, y0: float, w: float, wstep: float, infeasible: bool):
+def _refine(
+    scene: Scene, k: float, x0: float, y0: float, w: float, wstep: float, infeasible: bool,
+    blend=None,
+):
     """Local search around one candidate: +-1/2 width step and +-1/2 position step (3x3x3)."""
     dw = np.array([-0.5, 0.0, 0.5]) * wstep
     dp = np.array([-0.5, 0.0, 0.5]) * max(wstep, 0.01)
@@ -792,6 +798,8 @@ def _refine(scene: Scene, k: float, x0: float, y0: float, w: float, wstep: float
     x1, y1 = XX + WW, YY + HH
     t = scene.terms(XX, YY, x1, y1)
     sc = scene.total(t)
+    if blend is not None and not infeasible:
+        sc = blend(XX, YY, x1, y1, t, sc)  # T30: the same blend as the pool
     if infeasible:
         sc = scene.covered(XX, YY, x1, y1) * 1000.0 + sc
     else:
@@ -817,10 +825,23 @@ def suggest_ratio(
         obj = scene.covered(X0, Y0, X1, Y1) * 1000.0 + sc
     else:
         obj = np.where(scene.feasible_mask(X0, Y0, X1, Y1), sc, -np.inf)
-    keep = min(len(obj), 600)
+    from shotsieve.pipeline import crop_rerank
+
+    model = None if infeasible or not scene.selected else crop_rerank.active()
+    if model is not None and scene.crowd and crop_rerank.SKIP_CROWD:
+        model = None
+    keep = min(len(obj), crop_rerank.POOL if model else 600)
     top = np.argpartition(-obj, keep - 1)[:keep] if keep < len(obj) else np.arange(len(obj))
     order = top[np.argsort(-obj[top], kind="stable")]
     order = order[np.isfinite(obj[order])]
+    blend = None
+    if model is not None and len(order) > 2:
+        ctx = crop_rerank.TokenCtx(scene.ztokens, scene)
+        order, final, blend = crop_rerank.rescore(
+            scene, ctx, X0, Y0, X1, Y1, t, sc, order, scene.adapter
+        )
+        obj = np.full(obj.shape, -np.inf)  # pool scores back in hand units (COMP_GAP, flags)
+        obj[order] = np.sort(final)[::-1] * blend.sh + blend.mh
     picks = _alternatives(scene, order, obj, X0, Y0, X1, Y1, W, t, n, infeasible)
     free_alt = bool(
         not infeasible and np.any(np.isfinite(obj) & (t["ncut"] == 0)) and bool(scene.strangers)
@@ -828,7 +849,7 @@ def suggest_ratio(
     ranked: list[tuple[float, Candidate]] = []
     for i in picks:
         x0, y0, w = float(X0[i]), float(Y0[i]), float(W[i])
-        x0, y0, w, o = _refine(scene, k, x0, y0, w, step, infeasible)
+        x0, y0, w, o = _refine(scene, k, x0, y0, w, step, infeasible, blend)
         ranked.append((o, _finish(scene, ratio, x0, y0, w, k, infeasible, free_alt)))
     # refinement can only improve the objective; order by it (covered area first when infeasible)
     ranked.sort(key=lambda t: -t[0])
@@ -946,7 +967,17 @@ def _finish(
         warns.append("limb_cut")
     if scene.horizon is not None and abs(scene.horizon[1]) >= 1.0:
         warns.append(f"horizon_tilted_{abs(scene.horizon[1]):.1f}deg")
-    return Candidate(snapped, sc, terms, warns, px)
+    cand = Candidate(snapped, sc, terms, warns, px)
+    from shotsieve.pipeline import crop_rerank
+
+    if crop_rerank.active() is not None and scene.selected:
+        cand.feat = [
+            round(float(v), 5)
+            for v in crop_rerank.base_features(
+                scene, *(np.array([v]) for v in (snapped.x0, snapped.y0, snapped.x1, snapped.y1)), t
+            )[0]
+        ]
+    return cand
 
 
 def suggest(

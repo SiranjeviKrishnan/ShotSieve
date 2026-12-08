@@ -89,6 +89,11 @@ CREATE TABLE IF NOT EXISTS crops (
 CREATE TABLE IF NOT EXISTS subjects (
     path TEXT PRIMARY KEY, fp TEXT NOT NULL, det_version TEXT NOT NULL, json TEXT NOT NULL,
     sal_h INTEGER, sal_w INTEGER, saliency BLOB, created REAL);
+CREATE TABLE IF NOT EXISTS crop_tokens (
+    path TEXT PRIMARY KEY, fp TEXT NOT NULL, version TEXT NOT NULL, gh INTEGER, gw INTEGER,
+    blob BLOB);
+CREATE TABLE IF NOT EXISTS crop_feats (
+    image_id INTEGER NOT NULL, ts REAL NOT NULL, ratio TEXT, json TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS crop_events (
     image_id INTEGER NOT NULL, ts REAL NOT NULL, action TEXT NOT NULL,
     rect_json TEXT, ratio TEXT, rank INTEGER);
@@ -562,6 +567,51 @@ class Cache:
                  None if sal is None else int(sal.shape[1]), blob, time.time()),
             )
             self._con.commit()
+
+    def get_crop_tokens(self, path: str, fp: str, version: str) -> np.ndarray | None:
+        """Projected DINOv2 patch tokens (gh, gw, 16) of the crop re-ranker, or None."""
+        with self._lock:
+            row = self._con.execute(
+                "SELECT fp, version, gh, gw, blob FROM crop_tokens WHERE path=?",
+                (self._rel(path),),
+            ).fetchone()
+        if not row or row[0] != fp or row[1] != version or not row[4]:
+            return None
+        return np.frombuffer(row[4], dtype=np.float16).reshape(row[2], row[3], -1)
+
+    def put_crop_tokens(self, path: str, fp: str, version: str, z: np.ndarray) -> None:
+        z = np.ascontiguousarray(z, dtype=np.float16)
+        with self._lock:
+            self._con.execute(
+                "INSERT OR REPLACE INTO crop_tokens VALUES (?,?,?,?,?,?)",
+                (self._rel(path), fp, version, int(z.shape[0]), int(z.shape[1]), z.tobytes()),
+            )
+            self._con.commit()
+
+    def put_crop_feats(self, image_id: int, ratio: str | None, data: dict[str, Any]) -> None:
+        with self._lock:
+            self._con.execute(
+                "INSERT INTO crop_feats VALUES (?,?,?,?)",
+                (image_id, time.time(), ratio, json.dumps(data)),
+            )
+            self._con.execute(  # keep the newest 5 suggestions per image
+                "DELETE FROM crop_feats WHERE image_id=? AND ts NOT IN "
+                "(SELECT ts FROM crop_feats WHERE image_id=? ORDER BY ts DESC LIMIT 5)",
+                (image_id, image_id),
+            )
+            self._con.commit()
+
+    def last_crop_feats(self, image_id: int) -> dict[str, Any] | None:
+        with self._lock:
+            row = self._con.execute(
+                "SELECT ratio, json, ts FROM crop_feats WHERE image_id=? ORDER BY ts DESC LIMIT 1",
+                (image_id,),
+            ).fetchone()
+        if not row:
+            return None
+        d = json.loads(row[1])
+        d["ratio"], d["ts"] = row[0], row[2]
+        return d
 
     # ---- shot list (T17) ------------------------------------------------------------------
     def put_shotlist(self, rows: list[dict[str, Any]]) -> None:

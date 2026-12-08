@@ -230,6 +230,19 @@ def register(app: FastAPI, state: Any, start_job: Callable[[Any], str]) -> None:
                 )
             )
 
+    @app.get("/api/crop_taste")
+    def get_taste() -> dict[str, Any]:
+        from shotsieve.pipeline import crop_personal
+
+        return crop_personal.status()
+
+    @app.post("/api/crop_taste/reset")
+    def post_taste_reset() -> dict[str, Any]:
+        from shotsieve.pipeline import crop_personal
+
+        crop_personal.reset()
+        return crop_personal.status()
+
     @app.post("/api/crop/{image_id}/accept")
     def post_accept(image_id: int, req: AcceptRequest) -> dict[str, Any]:
         f = folder_of(req.folder)

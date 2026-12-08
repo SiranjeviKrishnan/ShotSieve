@@ -251,7 +251,28 @@ def _print_human(action: str, out: dict[str, Any], args: argparse.Namespace) -> 
                   + (f" ({w['reason']})" if w.get("reason") else ""))  # fmt: skip
 
 
+def cmd_crop_taste(args: argparse.Namespace) -> int:
+    """`shotsieve crop-taste [--reset]`: the personal crop adapter (T30), shared by every shoot."""
+    from shotsieve.pipeline import crop_personal
+
+    if args.reset:
+        crop_personal.reset()
+        print("crop taste reset: the adapter forgot every learned event")
+        return 0
+    st = crop_personal.status()
+    if getattr(args, "json", False):
+        print(json.dumps(st))
+    else:
+        state = "on" if st["active"] else f"off (needs {st['min_events']} events)"
+        print(f"crop taste: {st['events']} learned events, {state}, strength {st['strength']}")
+    return 0
+
+
 def add_parser(sub: Any) -> None:
+    t = sub.add_parser("crop-taste", help="what the crop suggestions learned from your choices")
+    t.add_argument("--reset", action="store_true", help="forget everything it learned")
+    t.add_argument("--json", action="store_true")
+    t.set_defaults(func=cmd_crop_taste)
     p = sub.add_parser("crop", help="subject-aware crop suggestions (non-destructive)")
     csub = p.add_subparsers(dest="crop_cmd", required=True, metavar="ACTION")
 

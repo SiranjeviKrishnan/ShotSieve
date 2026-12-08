@@ -31,8 +31,13 @@ def suggest(sc, ratio="16:9", n=3):
 
 @pytest.fixture(autouse=True)
 def _restore_weights():
+    from shotsieve.pipeline import crop_rerank
+
     saved = dict(cs.T29_WEIGHTS)
+    enabled = crop_rerank.ENABLED
+    crop_rerank.ENABLED = False  # these tests are about the hand-made scorer (T30: own tests)
     yield
+    crop_rerank.ENABLED = enabled
     cs.T29_WEIGHTS.clear()
     cs.T29_WEIGHTS.update(saved)
 
