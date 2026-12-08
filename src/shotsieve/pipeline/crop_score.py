@@ -101,6 +101,18 @@ ENCLOSE_COUNT = 1.0  # a cut person that ENCLOSES a selected subject counts as t
 CROWD_HALO_MIN_OUT = 1  # `HALO_MIN_OUT` in a crowd
 CROWD_HALO_MIN_FRAC = 0.2  # `HALO_MIN_FRAC` in a crowd
 PEAK_CUT_MIN = 0.15  # saliency peak holding a selected subject: flag when more is cut
+# T30 flag rules (scripts/fit_crop_flags.py; fitted on train, zero silent cuts in-sample): the
+# `subject_may_be_cut` warning needs the crop edge to cut a real run of the subject's halo, not just
+# come near it. Person halos: dilated-halo patches outside the crop >= max(16, 3 %). Animals,
+# objects, points, user boxes: halo patches outside the crop AND within 4 patches of the detected
+# box >= max(8, 3 %). Crowds keep the T29 rule (1 patch, 20 %). The peak flag is off when only
+# persons are selected (a person box is the subject); an enclosing detection counts as cut when
+# less than 90 % of it is inside (it is still penalised from 98 %).
+HALO_PERSON_MIN_OUT = 16
+HALO_OTHER_MIN_OUT = 8
+HALO_OTHER_NEAR = 4
+PEAK_CUT_MIN_PERSON = 2.0  # > 1: never
+ENC_FLAG_HI = 0.90
 COMP_MODE = "iou"  # how the alternatives are chosen: iou | type | size | both
 COMP_GAP = 0.15  # an alternative must score within this of the top-1
 COMP_IOU = 0.90  # ... and may overlap the picks up to this much (type / size modes)
@@ -360,13 +372,18 @@ class Scene:
         ]  # fmt: skip
         self.halos: list[tuple[np.ndarray, int]] = []
         self._halo_sums: list[tuple[np.ndarray, np.ndarray]] = []
-        from shotsieve.models.patch_features import unpack_mask
+        self._halo_rule: list[tuple[bool, np.ndarray]] = []  # (person, mask near the box)
+        from shotsieve.models.patch_features import _patch_mask, unpack_mask
 
         for s in self.selected:
             if s.halo is not None and not (s.kind == "person" and s.select_mode == "face"):
                 m = unpack_mask(s.halo)
                 self.halos.append((m, int(m.sum())))
                 self._halo_sums.append((_prefix(m), _prefix(_dilate(m))))
+                near = _patch_mask(s.box, *m.shape)
+                for _ in range(HALO_OTHER_NEAR):
+                    near = _dilate(near)
+                self._halo_rule.append((s.kind == "person", near))
         self.lead = None
         if len(self.selected) == 1 and self.selected[0].kind == "face":
             self.lead = self.selected[0]
@@ -425,22 +442,30 @@ class Scene:
         return tot
 
     def halo_cut(self, x0: float, y0: float, x1: float, y1: float) -> bool:
-        """A crop edge passes through, or lies within ONE patch of, a selected subject's grown
-        region (the patches that look like the subject). The halo is known to +-1/2 patch and a
-        thin extremity (paw, tail, pole) can sit below token resolution, so the halo is dilated by
-        one patch (Review #13 B1'): some of those patches lie outside the crop while others lie
-        inside. The frame edge is never a cut (the dilation is clipped to the frame)."""
-        for m, n in self.halos:
+        """A crop edge cuts a real run of a selected subject's halo (the patches that look like
+        the subject), T30: it must INTERSECT the halo, not just come near it. The halo is known to
+        +-1/2 patch, so persons count the patches of the halo grown by one patch that lie outside
+        the crop (>= `HALO_PERSON_MIN_OUT`); animals, objects, points and user boxes count the halo
+        patches outside the crop within `HALO_OTHER_NEAR` patches of the detected box
+        (>= `HALO_OTHER_MIN_OUT`), both also >= 3 % of the halo. A crowd keeps the T29 rule (one
+        patch, 20 %). The frame edge is never a cut (the dilation is clipped to the frame)."""
+        for (m, n), (person, near) in zip(self.halos, self._halo_rule, strict=True):
             gh, gw = m.shape
             ys = (np.arange(gh) + 0.5) / gh
             xs = (np.arange(gw) + 0.5) / gw
             inside = ((ys >= y0) & (ys <= y1))[:, None] & ((xs >= x0) & (xs <= x1))[None, :]
             if not (m & inside).any():
                 continue
-            e = _dilate(m)
-            need = CROWD_HALO_MIN_OUT if self.crowd else HALO_MIN_OUT
-            frac = CROWD_HALO_MIN_FRAC if self.crowd else HALO_MIN_FRAC
-            if int((e & ~inside).sum()) >= max(need, frac * n):
+            if self.crowd:
+                out = int((_dilate(m) & ~inside).sum())
+                need = max(CROWD_HALO_MIN_OUT, CROWD_HALO_MIN_FRAC * n)
+            elif person:
+                out = int((_dilate(m) & ~inside).sum())
+                need = max(HALO_PERSON_MIN_OUT, HALO_MIN_FRAC * n)
+            else:
+                out = int((m & near & ~inside).sum())
+                need = max(HALO_OTHER_MIN_OUT, HALO_MIN_FRAC * n)
+            if out >= need:
                 return True
         return False
 
@@ -449,12 +474,13 @@ class Scene:
         `PEAK_CUT_MIN` (a subject larger than its detection, e.g. a face on a bigger object)."""
         if self.peak is None or not self.peak_has_sel:
             return False
+        only_persons = all(s.kind == "person" for s in self.selected)
         pk = self.peak
         iw = min(x1, pk[2]) - max(x0, pk[0])
         ih = min(y1, pk[3]) - max(y0, pk[1])
         inside = max(iw, 0.0) * max(ih, 0.0)
         area = max((pk[2] - pk[0]) * (pk[3] - pk[1]), 1e-12)
-        return 1.0 - inside / area > PEAK_CUT_MIN
+        return 1.0 - inside / area > (PEAK_CUT_MIN_PERSON if only_persons else PEAK_CUT_MIN)
 
     # -- soft terms --
     def terms(self, x0, y0, x1, y1) -> dict[str, np.ndarray]:
@@ -516,6 +542,7 @@ class Scene:
             f = iw * ih / s.area
             ncut += ((f > 0.05) & (f < 0.95)).astype(float)
         ecut = np.zeros(n)
+        ecut_flag = np.zeros(n)
         epers = np.zeros(n)
         for st in self.enclosing:
             b = grown(st.box, ENCLOSE_PAD)  # detection boxes are +-2 % of the real extent
@@ -524,9 +551,11 @@ class Scene:
             f = iw * ih / max((b[2] - b[0]) * (b[3] - b[1]), 1e-12)
             hit = ((f > 0.02) & (f < 0.98)).astype(float)
             ecut += hit
+            ecut_flag += ((f > 0.02) & (f < ENC_FLAG_HI)).astype(float)
             if st.kind == "person":
                 epers += hit  # people are already counted once as strangers above
         t["ecut"] = ecut
+        t["ecut_flag"] = ecut_flag
         ncut = ncut + ENCLOSE_COUNT * ecut - epers
         t["ncut"] = ncut
         t["strangers"] = np.clip(1.0 - STRANGER_STEP * ncut, 0.0, 1.0)
@@ -906,7 +935,7 @@ def _finish(
         warns.append("subjects_do_not_fit")
     cut = scene.halo_cut(snapped.x0, snapped.y0, snapped.x1, snapped.y1)
     cut = cut or scene.peak_cut(snapped.x0, snapped.y0, snapped.x1, snapped.y1)
-    cut = cut or terms.get("ecut", 0.0) > 0  # a person enclosing the selection is cut
+    cut = cut or terms.get("ecut_flag", 0.0) > 0  # a detection enclosing the selection is cut
     if cut and "subject_may_be_cut" not in warns:
         warns.append("subject_may_be_cut")
     if scene.strangers and terms["strangers"] < 1.0:

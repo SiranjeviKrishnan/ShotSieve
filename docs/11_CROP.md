@@ -426,3 +426,29 @@ Because of the unlicensed weights/dataset and the advertised patent, redistribut
 
 ## Stretch (only after acceptance passes)
 - `crop export FOLDER --out DIR` for JPEG masters: cropped q95 JPEG from the full-res decode, EXIF copied, original untouched.
+
+## 16. T30 (2026-12-08): fewer false "subject may be cut" warnings, own re-ranker
+
+User decisions (2026-12-08): GAIC is dropped (section 15.3); we train our own re-ranker (16.2); the false warnings are reduced while silent cuts stay at zero.
+
+### 16.1 False warnings (harness v3 unchanged; 88 train images, 704 pairs, 387 "good" top-1 crops)
+Cause analysis (`scripts/dump_crop_pairs.py` writes the raw input of every warning rule for the final top-1; the warnings are geometric tests on the picked crop, so they never change which crop is picked and the rules can be tuned and cross-validated from that table, `scripts/fit_crop_flags.py`). Of the 205 false alarms before: halo only 94, halo + infeasible 34, halo + peak 30, peak only 24, infeasible (+ others) 18, enclosing detection 5. The halo flag was the main cost (T29 wider halos plus the "within one patch" dilation); the halo mask of a subject is far looser than the labelled subject, so a crop edge cutting it is usually not a cut of the subject. The 25 pairs that REALLY need a flag (the top-1 cuts a must-keep and the pair is not already flagged as infeasible) are cut halos of animals / persons / points by 11 or more patches, plus a few saliency-peak and enclosing-detection cases.
+
+New rules (all values from the family search on train, `crop_score.py` constants):
+| rule | before (T29) | after (T30) |
+|---|---|---|
+| person halo | grown halo (1 patch ring) outside crop >= max(1, 3 %) | grown halo outside >= max(16, 3 %) |
+| animal / object / point / user box halo | the same | halo patches outside the crop AND within 4 patches of the detected box >= max(8, 3 %) (the edge must cut a run of the halo next to the subject; far look-alike patches do not count) |
+| crowd (>= 3 strangers) | 1 patch, 20 % | unchanged |
+| saliency peak | cut > 15 % | off when only persons are selected, else cut > 15 % |
+| enclosing detection | cut at < 98 % inside | flag at < 90 % inside (the stranger penalty still starts at 98 %) |
+| infeasible (`subjects_do_not_fit`) | flag | unchanged (letting a crop through that holds the boxes but not their margins was tried: 2 silent cuts) |
+
+Results on the 704 train pairs (harness v3, all other metrics unchanged: containment 1.000, face cut 0, stranger 8.2 %, best-of-3 69.2 %, ref_gap +0.026, point_contains 100 %):
+| | silent cuts | false-alarm rate | no_cut_without_warning | containment |
+|---|---|---|---|---|
+| T29 (in-sample) | 0 | 53.0 % (205 / 387) | 1.000 | 1.000 |
+| T30 (in-sample) | **0** | **38.8 % (150 / 387)** | **1.000** | 1.000 |
+| T30 leave-one-image-out | 2 pairs (both crop2 animal_04) | 39.0 % | 0.994 | 0.995 |
+
+**The 25 % target is NOT met** (38.8 % in-sample, the best Pareto point with zero silent cuts: a free search over every metric and threshold reaches 34.9 % in-sample but 8 silent pairs in leave-one-out, so it was rejected as over-fitted). The limit is the information in the halo mask: the pairs that need the flag and the false alarms have the same halo statistics (patch counts, distance to the box, saliency, token similarity). Raising the weight of the soft halo term (0.06 -> 0.12 / 0.2 / 0.35) lowers the rate to 36.2 / 34.6 / 34.1 % but costs best-of-3 (68.5 / 66.9 / 66.9 %) and the stranger rate (9.1 / 10.8 / 10.9 %), so it was not adopted. The leave-one-out result says the zero-silent line on unseen images is not guaranteed by these rules: held-out #4 decides.

@@ -50,7 +50,7 @@ def test_cutting_a_person_that_encloses_the_selection_is_flagged_as_a_subject_cu
     res = suggest(sc, "16:9")
     for c in res.candidates:
         inside = (min(c.rect.y1, 0.80) - max(c.rect.y0, 0.10)) / 0.70
-        whole = inside >= 0.98 and c.rect.x0 <= 0.30 and c.rect.x1 >= 0.62
+        whole = inside >= 0.90 and c.rect.x0 <= 0.30 and c.rect.x1 >= 0.62  # T30: flag below 90 %
         assert whole or "subject_may_be_cut" in c.warnings
 
 

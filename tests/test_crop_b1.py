@@ -77,9 +77,12 @@ def _scene_with_halo(halo_box):
 
 
 def test_edge_crossing_a_same_subject_run_adds_subject_may_be_cut():
-    # the halo spans x 0.30..0.80: a 9:16 crop (0.375 of the width) cannot hold it, so an edge
-    # always passes through it
-    sc, _ = _scene_with_halo((8, 6, 22, 12))
+    # the halo spans x 0.29..0.79, the box x 0.30..0.58; a 9:16 crop (0.37 of the width) holds the
+    # box but not the halo run beside it, so an edge passes through it (T30: through, not near)
+    m = np.zeros((GH, GW), bool)
+    m[6:12, 8:22] = True
+    box = Subject("o1", "object", (0.30, 0.30, 0.58, 0.60), halo=pf.pack_mask(m))
+    sc = Scene([box], [box], 6000, 4000)
     res = cs.suggest(sc, g.parse_ratio("9:16"), 3)
     assert res.candidates and all("subject_may_be_cut" in c.warnings for c in res.candidates)
     # not infeasible: the warning is its own flag (counted as flagged, amber in crop.js)
@@ -126,15 +129,16 @@ def test_a_big_object_up_to_the_fitted_area_still_gives_a_region():
     assert how == "region" and _area(box) < pf.PT_MAX_AREA + 0.02
 
 
-def test_edge_within_one_patch_of_the_halo_is_flagged_review13_b1prime():
-    """A sub-patch extremity (paw, tail, pole) lies beyond the last halo patch centre: a crop edge
-    right after it passes no halo patch centre, yet cuts the subject. Flag within 1 patch."""
-    sc, _ = _scene_with_halo((8, 6, 14, 12))
+def test_edge_must_cut_a_run_of_the_halo_to_be_flagged_t30():
+    """Review #13 B1' flagged an edge within ONE patch of the halo; T30 (user decision: fewer false
+    warnings) asks the edge to INTERSECT the halo: for an object at least `HALO_OTHER_MIN_OUT`
+    halo patches must lie outside the crop (and within `HALO_OTHER_NEAR` patches of the box)."""
+    sc, _ = _scene_with_halo((8, 6, 14, 12))  # 6 x 6 = 36 patches, the box itself
     right = 14 / GW  # right edge of the last halo patch column
-    assert sc.halo_cut(0.0, 0.0, right + 0.002, 1.0)  # edge 0.002 past the halo: may cut a paw
-    assert sc.halo_cut(0.0, 0.0, 1.0, 12 / GH + 0.002) is True  # same vertically (bottom edge)
-    assert sc.halo_cut(0.2, 6 / GH - 0.002, 1.0, 1.0)  # left/top
-    assert not sc.halo_cut(0.0, 0.0, right + 1.6 / GW, 1.0)  # clear by more than a patch
+    assert not sc.halo_cut(0.0, 0.0, right + 0.002, 1.0)  # near, not through: no flag
+    assert not sc.halo_cut(0.0, 0.0, 13 / GW + 0.002, 1.0)  # one column (6 patches) cut: tolerated
+    assert sc.halo_cut(0.0, 0.0, 12 / GW + 0.002, 1.0)  # two columns (12 patches) cut
+    assert sc.halo_cut(0.0, 0.0, 1.0, 9 / GH + 0.002)  # half of the rows cut (bottom edge)
     assert not sc.halo_cut(0.0, 0.0, 1.0, 1.0)  # the frame edge is not a cut
     assert not sc.halo_cut(0.0, 0.0, 0.2, 0.2)  # misses the halo entirely
 
