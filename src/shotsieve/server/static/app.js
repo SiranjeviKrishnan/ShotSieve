@@ -141,16 +141,9 @@ const zoomUrls = { preview: previewUrl, full: fullUrl, size: fullSizeUrl, denois
 async function loadShoot(silent = false) {
   if (!S.folder) return;
   if (!S.images.length) { const em = $("empty"); em.hidden = false; em.classList.add("loading"); em.textContent = "Loading…"; }
+  let d;
   try {
-    const d = await api("/api/shoot" + q({ folder: S.folder }));
-    S.images = d.images;
-    S.byId = new Map(d.images.map((im) => [im.id, im]));
-    S.groups = d.groups;
-    S.stats = d.stats;
-    if (S.sel !== null && !S.byId.has(S.sel)) S.sel = null;
-    if (window.ShotFilters) window.ShotFilters.onShoot();   // T23e: restore the filters, load camera / people data
-    relayout(true);
-    if (S.sel === null && S.flat.length) select(S.flat[0]);
+    d = await api("/api/shoot" + q({ folder: S.folder }));
   } catch (e) {
     S.images = []; S.byId = new Map(); S.groups = []; S.stats = null;
     relayout(true);
@@ -158,6 +151,22 @@ async function loadShoot(silent = false) {
     $("empty").classList.remove("loading");
     $("empty").textContent = e.status === 404 ? "This folder has not been culled yet. Press Cull." : e.message;
     if (!silent && e.status !== 404) toast(e.message);
+    return;
+  }
+  S.images = d.images;
+  S.byId = new Map(d.images.map((im) => [im.id, im]));
+  S.groups = d.groups;
+  S.stats = d.stats;
+  if (S.sel !== null && !S.byId.has(S.sel)) S.sel = null;
+  try {
+    if (window.ShotFilters) window.ShotFilters.onShoot();   // T23e: restore the filters, load camera / people data
+    relayout(true);
+    if (S.sel === null && S.flat.length) select(S.flat[0]);
+  } catch (e) {
+    // the photos arrived: a drawing error must never wipe them (the totals always show)
+    console.error("grid", e);
+    try { updateStats(); } catch (e2) { /* ignore */ }
+    toast("Could not draw the whole grid: " + e.message, 9000);
   }
 }
 
@@ -199,8 +208,27 @@ function matches(im) {
   return im.decision === S.filter;
 }
 
+/* Nothing to draw although the shoot has photos: say why, and give the way out (never a blank grid). */
+function showNothing() {
+  const em = $("empty"), F = window.ShotFilters;
+  em.hidden = false;
+  em.textContent = "";
+  const filtersOn = !!(F && F.isActive());
+  const allHidden = filtersOn && !S.images.some((im) => F.pass(im));
+  em.append(allHidden ? `All ${S.images.length.toLocaleString("en-US")} photos are hidden by filters` : "Nothing in this filter.");
+  if (filtersOn) {
+    em.append(allHidden ? " — " : " ");
+    const b = document.createElement("button");
+    b.type = "button"; b.id = "empty-clear"; b.className = "small";
+    b.textContent = "Clear filters";
+    b.addEventListener("click", () => F.clearAll());
+    em.append(b);
+  }
+}
+
 function relayout(resetScroll = false) {
   const t0 = performance.now();
+  updateStats();   // the totals never depend on the grid drawing
   $("empty").classList.remove("loading");
   const width = Math.max(grid.clientWidth, 320);
   const perGroup = Math.max(1, Math.floor((width - LABEL_W - 24) / CELL_W));
@@ -236,7 +264,7 @@ function relayout(resetScroll = false) {
   spacer.style.height = rows.length * ROW_H + 8 + "px";
   if (resetScroll) grid.scrollTop = 0;
   $("empty").hidden = rows.length > 0 || S.images.length === 0 ? true : false;
-  if (!rows.length && S.images.length) { $("empty").hidden = false; $("empty").textContent = "Nothing in this filter."; }
+  if (!rows.length && S.images.length) showNothing();
   S.rendered = { from: -1, to: -1 };
   renderRows();
   updateStats();
@@ -1045,13 +1073,17 @@ async function startCull(files) {
   if (!files) S.dropped = new Set();
   const folder = $("folder").value.trim();
   if (!folder) return toast(isNative() ? "Choose a folder first." : "Enter a folder path first.");
+  const changed = folder !== S.folder || !S.images.length;
   S.folder = folder;
   try { localStorage.setItem("shotsieve.folder", folder); } catch (e) { /* private mode */ }
   S.culling = true; // set before the request, so a second pick during it can't start another cull
+  // what is already culled shows at once; the cull below only refreshes it (and if the cull cannot
+  // start or fails, the existing results stay: a folder pick never leaves a blank grid)
+  const shown = changed ? loadShoot(true) : Promise.resolve();
   try {
     const r = await api("/api/cull", { method: "POST", body: { folder, write_xmp: false, video: $("chk-video").checked, ...(files ? { files } : {}) } });
     pollJob(r.job_id);
-  } catch (e) { S.culling = false; toast(e.message); }
+  } catch (e) { S.culling = false; toast(e.message, 9000); await shown; }
 }
 /* File > Re-cull this folder (Cmd+Shift+R in the app): the same incremental cull a folder pick starts. */
 function reCull() {
@@ -1064,7 +1096,7 @@ async function pollJob(id) {
   S.culling = true;
   for (;;) {
     let j;
-    try { j = await api("/api/jobs/" + id); } catch (e) { toast(e.message); break; }
+    try { j = await api("/api/jobs/" + id); } catch (e) { toast(e.message); await loadShoot(true); break; }
     const frac = j.total ? j.done / j.total : 0;
     $("progress-fill").style.width = Math.round(frac * 100) + "%";
     $("progress-text").textContent = j.state === "running" ? `${j.stage || "starting"} ${j.done}/${j.total}` : j.state;
@@ -1084,7 +1116,7 @@ async function pollJob(id) {
       checkShotlist();
       break;
     }
-    if (j.state === "error") { toast("Cull failed: " + j.error, 9000); break; }
+    if (j.state === "error") { toast("Cull failed: " + j.error, 9000); await loadShoot(true); break; }
     await new Promise((r) => setTimeout(r, 350));
   }
   S.culling = false;

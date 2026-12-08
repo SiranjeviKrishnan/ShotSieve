@@ -21,6 +21,10 @@
   const emptyF = () => ({ people: [], pmode: "any", flags: [], labels: [], stars: [], ftype: [], orient: [],
     warn: [], faces: [], dups: [], make: [], model: [], lens: [], serial: [],
     dfrom: "", dto: "", tfrom: "", tto: "", dundated: true });
+  const FV = 2;   // saved-state format: older (no version) or newer state is dropped, never half-read
+  const ENUM = { flags: ["picked", "unflagged", "rejected"], labels: [...LABELS.map((l) => l[0]), "none"],
+    stars: [0, 1, 2, 3, 4, 5], ftype: ["raw", "jpeg", "heic", "video"], orient: ["landscape", "portrait", "square"],
+    warn: ["with", "without"], faces: ["with", "without"], dups: ["with", "without"] };
   const LISTS = ["flags", "labels", "stars", "ftype", "orient", "warn", "faces", "dups", ...FACETS];
 
   let F = emptyF();
@@ -66,15 +70,17 @@
     if (lo === null && hi === null) return null;
     return { lo, hi, undated: f.dundated !== false, swapped };
   }
+  const secs = (t) => (t > 1e11 ? t / 1000 : t);   // epoch seconds; a milliseconds value is read as such
   function inRange(taken, r) {
     if (!r) return true;
-    if (taken === null || taken === undefined) return r.undated;
+    if (typeof taken !== "number" || !isFinite(taken)) return r.undated;   // null / undefined / junk: no capture date
+    taken = secs(taken);
     return (r.lo === null || taken >= r.lo) && (r.hi === null || taken <= r.hi);
   }
   const ymd = (t) => { const d = new Date(t * 1000), z = (n) => String(n).padStart(2, "0"); return d.getFullYear() + "-" + z(d.getMonth() + 1) + "-" + z(d.getDate()); };
   function shootBounds() {
     let lo = Infinity, hi = -Infinity;
-    for (const im of S.images) if (im.taken !== null && im.taken !== undefined) { if (im.taken < lo) lo = im.taken; if (im.taken > hi) hi = im.taken; }
+    for (const im of S.images) if (typeof im.taken === "number" && isFinite(im.taken)) { const t = secs(im.taken); if (t < lo) lo = t; if (t > hi) hi = t; }
     return lo === Infinity ? null : { from: ymd(lo), to: ymd(hi) };
   }
   const fmtD = (d, t) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d); if (!m) return ""; return new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) + (t ? " " + t : ""); };
@@ -85,13 +91,29 @@
     C.people = F.people.length ? F.people : null;
     C.date = dateRange(F);
   }
-  function save() { lsSet(key(), JSON.stringify(F)); }
+  function save() { lsSet(key(), JSON.stringify({ ...F, v: FV })); }
+  const isDay = (d) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d); if (!m) return false; const t = new Date(+m[1], +m[2] - 1, +m[3]); return t.getFullYear() === +m[1] && t.getMonth() === +m[2] - 1 && t.getDate() === +m[3]; };
+  const isTime = (t) => { const m = /^(\d{2}):(\d{2})/.exec(t); return !!m && +m[1] < 24 && +m[2] < 60; };
+  /* A saved state of an older format, with junk in it or not an object at all is dropped (the filters
+     start empty); valid parts of a current one are kept. Never throws. */
+  function sanitize(o) {
+    const out = emptyF();
+    if (!o || typeof o !== "object" || Array.isArray(o) || o.v !== FV) return out;
+    for (const k of LISTS) {
+      if (!Array.isArray(o[k])) continue;
+      out[k] = [...new Set(o[k])].filter((x) => (ENUM[k] ? ENUM[k].includes(x) : typeof x === "string" && x));
+    }
+    if (Array.isArray(o.people)) out.people = [...new Set(o.people)].filter((x) => Number.isInteger(x));
+    if (o.pmode === "all" || o.pmode === "any") out.pmode = o.pmode;
+    const dok = (d) => d === "" || (typeof d === "string" && isDay(d)), tok = (t) => t === "" || (typeof t === "string" && isTime(t));
+    const [df, dt, tf, tt] = [o.dfrom || "", o.dto || "", o.tfrom || "", o.tto || ""];
+    if (dok(df) && dok(dt) && tok(tf) && tok(tt)) { out.dfrom = df; out.dto = dt; out.tfrom = tf; out.tto = tt; }
+    if (typeof o.dundated === "boolean") out.dundated = o.dundated;
+    return out;
+  }
   function restore() {
     F = emptyF();
-    try {
-      const o = JSON.parse(lsGet(key(), "null"));
-      if (o && typeof o === "object") for (const k of Object.keys(F)) if (k in o && (Array.isArray(F[k]) ? Array.isArray(o[k]) : typeof o[k] === typeof F[k])) F[k] = o[k];
-    } catch (e) { /* ignore */ }
+    try { F = sanitize(JSON.parse(lsGet(key(), "null"))); } catch (e) { F = emptyF(); }
     compile();
   }
 
