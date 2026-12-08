@@ -100,7 +100,7 @@ with a delivery.
 
 - **Crop suggestions (Beta).** Click a subject or draw a box and ShotSieve suggests crops at your
   ratios that keep it whole, with warnings when an edge may cut a subject or the horizon is tilted;
-  accepted crops are written as non-destructive Lightroom crop settings. This is the newest
+  accepted crops are written as non-destructive Lightroom crop settings (RAW), an embedded crop in a DNG copy, or a cropped copy in `shotsieve_edits/` (JPEG/HEIC). It learns your crop taste (`shotsieve crop-taste`). This is the newest
   feature and the least proven: on held-out photos it does not always keep the labelled subject
   whole. The measured numbers and open misses are in [docs/11_CROP.md](docs/11_CROP.md) and
   [docs/TASKS.md](docs/TASKS.md).
@@ -290,7 +290,7 @@ Source installs also run on Intel Macs (CPU only, slower), but those are not a t
   steps); no auto-update (download a new `.dmg`).
 - The decision model targets a missed-keeper rate under 1 %, measured on a synthetic benchmark and
   small CC0 sets; calibrate it with your own audit decisions and keep an eye on the Review bucket.
-- Crop suggestions are **Beta**. Natural-language search, people and jersey OCR need their indexer
+- Crop suggestions are **Beta** (the "subject may be cut" warning still raises too many false alarms). Natural-language search, people and jersey OCR need their indexer
   to finish first (it runs in the background and pauses while you cull).
 - The release bundle contains GPL-licensed codecs through the OpenCV and pillow-heif wheels; read
   [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) before redistributing the `.dmg`.
@@ -299,7 +299,7 @@ Source installs also run on Intel Macs (CPU only, slower), but those are not a t
 ## Roadmap
 
 Open ideas, none promised: Developer-ID signing and notarisation, a universal / Intel build,
-album sequencing, a learned crop taste, a permissive-only build without the GPL codecs, Windows
+album sequencing, a permissive-only build without the GPL codecs, Windows
 and Linux ports of the core pipeline. See [docs/06_ROADMAP.md](docs/06_ROADMAP.md) and
 [docs/TASKS.md](docs/TASKS.md) for what is done.
 
