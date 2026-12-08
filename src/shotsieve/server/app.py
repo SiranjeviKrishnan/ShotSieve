@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import contextlib
 import gc
+import hashlib
 import math
 import os
+import re
 import threading
 import uuid
 from dataclasses import dataclass, field, replace
@@ -15,7 +17,7 @@ from urllib.parse import urlparse
 
 import cv2
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.middleware.gzip import GZipMiddleware
@@ -56,6 +58,34 @@ from shotsieve.server import trash as trash_server
 log = get_logger("server")
 
 STATIC_DIR = Path(__file__).parent / "static"
+
+
+class _RevalidatingStaticFiles(StaticFiles):
+    """/static always revalidates (etag/304 still work); WebKit's heuristic freshness
+    must never run a stale cached script after a rebuild."""
+
+    def file_response(self, *args: Any, **kwargs: Any) -> Any:
+        resp = super().file_response(*args, **kwargs)
+        resp.headers["Cache-Control"] = "no-cache"
+        return resp
+
+
+_STATIC_REF = re.compile(r'((?:src|href)="/static/[^"?]+\.(?:js|css))"')
+_index_cache: tuple[tuple, str] | None = None
+
+
+def _versioned_index() -> str:
+    """index.html with ?v=<hash of the static files' mtimes/sizes> on every script/css URL."""
+    global _index_cache
+    files = sorted(p for p in STATIC_DIR.iterdir() if p.suffix in (".js", ".css", ".html"))
+    key = tuple((p.name, p.stat().st_mtime_ns, p.stat().st_size) for p in files)
+    if _index_cache is not None and _index_cache[0] == key:
+        return _index_cache[1]
+    ver = hashlib.sha1(repr(key).encode()).hexdigest()[:10]
+    html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+    html = _STATIC_REF.sub(lambda m: f'{m.group(1)}?v={ver}"', html)
+    _index_cache = (key, html)
+    return html
 DECISIONS = ("keep", "review", "reject")
 PRODUCTION_HOSTS = ("127.0.0.1", "localhost")
 
@@ -1671,8 +1701,8 @@ def create_app(
     trash_server.register(app, state, _start_job)  # T23i: /api/trash, /api/trash/undo
 
     @app.get("/", include_in_schema=False)
-    def index() -> FileResponse:
-        return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})
+    def index() -> HTMLResponse:
+        return HTMLResponse(_versioned_index(), headers={"Cache-Control": "no-cache"})
 
-    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+    app.mount("/static", _RevalidatingStaticFiles(directory=STATIC_DIR), name="static")
     return app
