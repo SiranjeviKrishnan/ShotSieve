@@ -542,3 +542,22 @@ Per set (silent / FA %): crop 0 / 33.3, crop_h 0 / 61.5, crop2 0 / 41.3, crop3 0
 **Budgets** (`benchmark.py --crop`, machine loaded: load average 47-155 during the run): suggest warm p50 / p95 23 / 28 ms, `crop detect` 4.1 img/s (under load; the k-means adds ~1 ms per image), RSS +273 MB first cycle / +328 MB worst, whole-process peak 1687 MB.
 
 **Next:** held-out #5 by a NEW independent labeller under the protocol above (one click per must subject, no scene-region musts), scored once with an updated scorer (per-subject click map, fresh == cached), then independent review #14.
+
+## 19. Held-out #5 (scored once, 2026-12-10)
+
+Set `tests/fixtures/crop5`: 48 CC0 Wikimedia Commons photos (symmetric 9, horizon 8, animal 8, group 7, action 7, object 9), a new independent labeller under the section-B protocol of docs/12_CROP_FIX4_PLAN.md (statue = figure + plinth, one click per must subject, no scene-region musts; 2 pure-scene images). No source shared with any earlier set (checked by Commons file name and image sha). Labels sha `e6079a8c...`, clicks sha `44cf7a15...`. Scored once with the frozen harness v3 by `scripts/score_crop_heldout5.py` (subject click map, 76 clicks applied, 0 unmatched); result `tests/fixtures/crop5_heldout_result.json`. Code = T31 (b2c7b6a). Deviation: only 5 object-category images have a 3-35 % object (the labeller counted 26 images with any 3-35 % must subject); the point split has 17 point subjects.
+
+| metric | held-out #5 | target | held-out #4 |
+|---|---|---|---|
+| containment (flagged counts) | 98.1 % (raw 93.3 %) | >= 99 % | 94.5 % |
+| no_cut_without_warning | **88.2 % (11 unwarned cut pairs / 93)** | 100 % | 85.6 % |
+| silent must-keep misses (top-1) | 6 / 312 feasible | 0 | 13 |
+| stranger cut rate | 10.0 % (60 pairs) | <= 10 % | 0 % |
+| best-of-3 | 67.7 % (65/96) | >= 70 % | 57.1 % |
+| ref_gap / contain_gain | +0.030 / +12.2 pts | > 0 / >= +5 | +0.040 / +9.4 |
+| faces cut, click | 0, 100 % | 0, 100 % | same |
+| point_contains | 98.8 % | >= 95 % | 93.0 % |
+| point region / IoU >= 0.5 | 58.3 % / 41.7 % | quality targets | 41.2 / 29.4 % |
+| false-alarm rate | 30.2 % (88/291) | 25 % line (45 % cap) | 40.6 % |
+
+Silent misses: animal_03 4:5 (animal 20 % of frame), animal_07 1:1 (animal 49 %), group_05 5:4 + 16:9 (must person 10 %, 4 non-must people around), object_02 4:5 (object 13 %), object_06 3:2 (object 38 %). (Containment, verdict PASS by the harness's flagged-counts rule, is no longer below target; the harness verdict for containment is True.) **STOP RULE hit again (silent cuts on a fresh set). No code changed; the user decides. Set #5 is BURNED.**

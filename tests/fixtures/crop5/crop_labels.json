@@ -1,0 +1,2418 @@
+{
+ "action_01.jpg": {
+  "w": 853,
+  "h": 1280,
+  "subjects": [
+   {
+    "kind": "person",
+    "box_px": [
+     265,
+     200,
+     680,
+     1070
+    ],
+    "must": true
+   },
+   {
+    "kind": "face",
+    "box_px": [
+     398,
+     290,
+     480,
+     365
+    ],
+    "must": true
+   }
+  ],
+  "horizon_y_px": null,
+  "reference_px": {
+   "4:5": [
+    120,
+    198,
+    820,
+    1073
+   ],
+   "2:3": [
+    152,
+    170,
+    792,
+    1130
+   ]
+  }
+ },
+ "action_02.jpg": {
+  "w": 1280,
+  "h": 853,
+  "subjects": [
+   {
+    "kind": "person",
+    "box_px": [
+     232,
+     47,
+     1032,
+     848
+    ],
+    "must": true
+   },
+   {
+    "kind": "face",
+    "box_px": [
+     685,
+     92,
+     742,
+     170
+    ],
+    "must": true
+   }
+  ],
+  "horizon_y_px": null,
+  "reference_px": {
+   "1:1": [
+    227,
+    42,
+    1037,
+    852
+   ],
+   "5:4": [
+    149,
+    47,
+    1151,
+    849
+   ]
+  }
+ },
+ "action_03.jpg": {
+  "w": 1280,
+  "h": 853,
+  "subjects": [
+   {
+    "kind": "person",
+    "box_px": [
+     165,
+     355,
+     585,
+     748
+    ],
+    "must": true
+   }
+  ],
+  "horizon_y_px": 742,
+  "reference_px": {
+   "3:2": [
+    100,
+    186,
+    1100,
+    853
+   ],
+   "16:9": [
+    50,
+    200,
+    1150,
+    819
+   ]
+  }
+ },
+ "action_04.jpg": {
+  "w": 1280,
+  "h": 853,
+  "subjects": [
+   {
+    "kind": "person",
+    "box_px": [
+     488,
+     405,
+     752,
+     722
+    ],
+    "must": true
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     598,
+     370,
+     708,
+     725
+    ],
+    "must": true
+   },
+   {
+    "kind": "face",
+    "box_px": [
+     641,
+     372,
+     690,
+     420
+    ],
+    "must": true
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     500,
+     408,
+     565,
+     595
+    ],
+    "must": false
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     660,
+     430,
+     702,
+     640
+    ],
+    "must": false
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     700,
+     445,
+     778,
+     630
+    ],
+    "must": false
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     840,
+     372,
+     935,
+     665
+    ],
+    "must": false
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     908,
+     418,
+     985,
+     650
+    ],
+    "must": false
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     15,
+     403,
+     85,
+     655
+    ],
+    "must": false
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     327,
+     457,
+     397,
+     628
+    ],
+    "must": false
+   }
+  ],
+  "horizon_y_px": null,
+  "reference_px": {
+   "3:2": [
+    250,
+    240,
+    1150,
+    840
+   ],
+   "4:5": [
+    410,
+    103,
+    1010,
+    853
+   ]
+  }
+ },
+ "action_05.jpg": {
+  "w": 1280,
+  "h": 922,
+  "subjects": [
+   {
+    "kind": "person",
+    "box_px": [
+     565,
+     120,
+     1058,
+     900
+    ],
+    "must": true
+   },
+   {
+    "kind": "face",
+    "box_px": [
+     725,
+     225,
+     835,
+     320
+    ],
+    "must": true
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     580,
+     282,
+     675,
+     582
+    ],
+    "must": false
+   }
+  ],
+  "horizon_y_px": null,
+  "reference_px": {
+   "4:5": [
+    490,
+    110,
+    1130,
+    910
+   ],
+   "5:4": [
+    200,
+    110,
+    1200,
+    910
+   ]
+  }
+ },
+ "action_06.jpg": {
+  "w": 1280,
+  "h": 854,
+  "subjects": [
+   {
+    "kind": "person",
+    "box_px": [
+     510,
+     388,
+     695,
+     662
+    ],
+    "must": true
+   },
+   {
+    "kind": "face",
+    "box_px": [
+     568,
+     415,
+     612,
+     450
+    ],
+    "must": true
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     650,
+     364,
+     800,
+     565
+    ],
+    "must": true
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     612,
+     396,
+     745,
+     622
+    ],
+    "must": false
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     183,
+     412,
+     303,
+     555
+    ],
+    "must": false
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     1130,
+     375,
+     1225,
+     500
+    ],
+    "must": false
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     0,
+     282,
+     145,
+     528
+    ],
+    "must": false
+   }
+  ],
+  "horizon_y_px": null,
+  "reference_px": {
+   "3:2": [
+    205,
+    213,
+    1105,
+    813
+   ],
+   "16:9": [
+    155,
+    232,
+    1155,
+    794
+   ]
+  }
+ },
+ "action_07.jpg": {
+  "w": 1280,
+  "h": 853,
+  "subjects": [
+   {
+    "kind": "person",
+    "box_px": [
+     455,
+     35,
+     1200,
+     853
+    ],
+    "must": true
+   },
+   {
+    "kind": "face",
+    "box_px": [
+     680,
+     95,
+     800,
+     215
+    ],
+    "must": true
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     75,
+     172,
+     400,
+     420
+    ],
+    "must": false
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     0,
+     0,
+     250,
+     170
+    ],
+    "must": false
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     790,
+     430,
+     1125,
+     853
+    ],
+    "must": false
+   }
+  ],
+  "horizon_y_px": null,
+  "reference_px": {
+   "1:1": [
+    420,
+    35,
+    1238,
+    853
+   ],
+   "5:4": [
+    240,
+    21,
+    1280,
+    853
+   ]
+  }
+ },
+ "animal_01.jpg": {
+  "w": 1280,
+  "h": 853,
+  "subjects": [
+   {
+    "kind": "animal",
+    "box_px": [
+     445,
+     232,
+     812,
+     624
+    ],
+    "must": true
+   }
+  ],
+  "horizon_y_px": null,
+  "reference_px": {
+   "3:2": [
+    250,
+    100,
+    1250,
+    767
+   ],
+   "4:5": [
+    300,
+    30,
+    940,
+    830
+   ]
+  }
+ },
+ "animal_02.jpg": {
+  "w": 1280,
+  "h": 853,
+  "subjects": [
+   {
+    "kind": "animal",
+    "box_px": [
+     320,
+     148,
+     930,
+     710
+    ],
+    "must": true
+   }
+  ],
+  "horizon_y_px": null,
+  "reference_px": {
+   "3:2": [
+    140,
+    96,
+    1140,
+    763
+   ],
+   "4:5": [
+    290,
+    14,
+    950,
+    839
+   ]
+  }
+ },
+ "animal_03.jpg": {
+  "w": 1280,
+  "h": 793,
+  "subjects": [
+   {
+    "kind": "animal",
+    "box_px": [
+     598,
+     210,
+     1220,
+     530
+    ],
+    "must": true
+   }
+  ],
+  "horizon_y_px": null,
+  "reference_px": {
+   "3:2": [
+    280,
+    100,
+    1280,
+    767
+   ],
+   "16:9": [
+    280,
+    169,
+    1280,
+    731
+   ]
+  }
+ },
+ "animal_04.jpg": {
+  "w": 1280,
+  "h": 853,
+  "subjects": [
+   {
+    "kind": "animal",
+    "box_px": [
+     322,
+     86,
+     990,
+     772
+    ],
+    "must": true
+   }
+  ],
+  "horizon_y_px": null,
+  "reference_px": {
+   "3:2": [
+    230,
+    80,
+    1280,
+    780
+   ],
+   "5:4": [
+    300,
+    86,
+    1160,
+    774
+   ]
+  }
+ },
+ "animal_05.jpg": {
+  "w": 1280,
+  "h": 853,
+  "subjects": [
+   {
+    "kind": "animal",
+    "box_px": [
+     392,
+     490,
+     682,
+     704
+    ],
+    "must": true
+   }
+  ],
+  "horizon_y_px": null,
+  "reference_px": {
+   "3:2": [
+    110,
+    253,
+    1010,
+    853
+   ],
+   "16:9": [
+    130,
+    307,
+    1030,
+    813
+   ]
+  }
+ },
+ "animal_06.jpg": {
+  "w": 1280,
+  "h": 823,
+  "subjects": [
+   {
+    "kind": "animal",
+    "box_px": [
+     387,
+     112,
+     1063,
+     800
+    ],
+    "must": true
+   }
+  ],
+  "horizon_y_px": null,
+  "reference_px": {
+   "3:2": [
+    90,
+    60,
+    1210,
+    807
+   ],
+   "5:4": [
+    200,
+    10,
+    1200,
+    810
+   ]
+  }
+ },
+ "animal_07.jpg": {
+  "w": 1280,
+  "h": 853,
+  "subjects": [
+   {
+    "kind": "animal",
+    "box_px": [
+     400,
+     138,
+     1160,
+     838
+    ],
+    "must": true
+   }
+  ],
+  "horizon_y_px": null,
+  "reference_px": {
+   "3:2": [
+    230,
+    138,
+    1280,
+    838
+   ],
+   "5:4": [
+    200,
+    45,
+    1200,
+    845
+   ]
+  }
+ },
+ "animal_08.jpg": {
+  "w": 1280,
+  "h": 960,
+  "subjects": [
+   {
+    "kind": "animal",
+    "box_px": [
+     550,
+     193,
+     680,
+     528
+    ],
+    "must": true
+   }
+  ],
+  "horizon_y_px": null,
+  "reference_px": {
+   "4:5": [
+    295,
+    100,
+    935,
+    900
+   ],
+   "1:1": [
+    215,
+    30,
+    1015,
+    830
+   ]
+  }
+ },
+ "group_01.jpg": {
+  "w": 1280,
+  "h": 1021,
+  "subjects": [
+   {
+    "kind": "person",
+    "box_px": [
+     551,
+     419,
+     651,
+     773
+    ],
+    "must": true
+   },
+   {
+    "kind": "face",
+    "box_px": [
+     585,
+     421,
+     629,
+     478
+    ],
+    "must": true
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     101,
+     381,
+     251,
+     819
+    ],
+    "must": true
+   },
+   {
+    "kind": "face",
+    "box_px": [
+     165,
+     382,
+     213,
+     448
+    ],
+    "must": true
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     229,
+     423,
+     325,
+     789
+    ],
+    "must": true
+   },
+   {
+    "kind": "face",
+    "box_px": [
+     267,
+     423,
+     311,
+     478
+    ],
+    "must": true
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     323,
+     395,
+     443,
+     773
+    ],
+    "must": true
+   },
+   {
+    "kind": "face",
+    "box_px": [
+     368,
+     395,
+     411,
+     453
+    ],
+    "must": true
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     439,
+     382,
+     563,
+     773
+    ],
+    "must": true
+   },
+   {
+    "kind": "face",
+    "box_px": [
+     491,
+     382,
+     530,
+     443
+    ],
+    "must": true
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     643,
+     393,
+     747,
+     770
+    ],
+    "must": true
+   },
+   {
+    "kind": "face",
+    "box_px": [
+     670,
+     393,
+     713,
+     453
+    ],
+    "must": true
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     747,
+     407,
+     855,
+     770
+    ],
+    "must": true
+   },
+   {
+    "kind": "face",
+    "box_px": [
+     777,
+     409,
+     819,
+     464
+    ],
+    "must": true
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     853,
+     409,
+     955,
+     789
+    ],
+    "must": true
+   },
+   {
+    "kind": "face",
+    "box_px": [
+     877,
+     409,
+     917,
+     461
+    ],
+    "must": true
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     971,
+     398,
+     1088,
+     819
+    ],
+    "must": true
+   },
+   {
+    "kind": "face",
+    "box_px": [
+     1011,
+     398,
+     1056,
+     457
+    ],
+    "must": true
+   }
+  ],
+  "horizon_y_px": null,
+  "reference_px": {
+   "3:2": [
+    54,
+    137,
+    1227,
+    919
+   ],
+   "16:9": [
+    26,
+    149,
+    1253,
+    839
+   ]
+  }
+ },
+ "group_02.jpg": {
+  "w": 1280,
+  "h": 960,
+  "subjects": [
+   {
+    "kind": "person",
+    "box_px": [
+     497,
+     278,
+     720,
+     625
+    ],
+    "must": true
+   },
+   {
+    "kind": "face",
+    "box_px": [
+     535,
+     285,
+     585,
+     350
+    ],
+    "must": true
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     362,
+     256,
+     525,
+     668
+    ],
+    "must": true
+   },
+   {
+    "kind": "face",
+    "box_px": [
+     435,
+     268,
+     500,
+     348
+    ],
+    "must": true
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     148,
+     487,
+     418,
+     850
+    ],
+    "must": true
+   },
+   {
+    "kind": "face",
+    "box_px": [
+     285,
+     520,
+     358,
+     578
+    ],
+    "must": true
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     608,
+     258,
+     775,
+     525
+    ],
+    "must": true
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     768,
+     293,
+     895,
+     545
+    ],
+    "must": true
+   },
+   {
+    "kind": "face",
+    "box_px": [
+     805,
+     298,
+     850,
+     350
+    ],
+    "must": true
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     1030,
+     172,
+     1175,
+     503
+    ],
+    "must": false
+   }
+  ],
+  "horizon_y_px": null,
+  "reference_px": {
+   "3:2": [
+    100,
+    220,
+    1100,
+    887
+   ],
+   "1:1": [
+    130,
+    60,
+    1030,
+    960
+   ]
+  }
+ },
+ "group_05.jpg": {
+  "w": 1280,
+  "h": 961,
+  "subjects": [
+   {
+    "kind": "person",
+    "box_px": [
+     800,
+     345,
+     1000,
+     961
+    ],
+    "must": true
+   },
+   {
+    "kind": "face",
+    "box_px": [
+     828,
+     378,
+     895,
+     452
+    ],
+    "must": true
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     545,
+     300,
+     905,
+     961
+    ],
+    "must": false
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     1052,
+     370,
+     1272,
+     961
+    ],
+    "must": false
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     250,
+     372,
+     300,
+     505
+    ],
+    "must": false
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     300,
+     372,
+     335,
+     470
+    ],
+    "must": false
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     500,
+     418,
+     552,
+     592
+    ],
+    "must": false
+   }
+  ],
+  "horizon_y_px": null,
+  "reference_px": {
+   "4:5": [
+    520,
+    86,
+    1220,
+    961
+   ],
+   "3:2": [
+    280,
+    294,
+    1280,
+    961
+   ]
+  }
+ },
+ "group_06.jpg": {
+  "w": 1280,
+  "h": 960,
+  "subjects": [
+   {
+    "kind": "person",
+    "box_px": [
+     458,
+     222,
+     570,
+     600
+    ],
+    "must": true
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     565,
+     268,
+     672,
+     590
+    ],
+    "must": true
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     205,
+     205,
+     345,
+     615
+    ],
+    "must": true
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     680,
+     392,
+     860,
+     545
+    ],
+    "must": true
+   },
+   {
+    "kind": "face",
+    "box_px": [
+     770,
+     395,
+     805,
+     435
+    ],
+    "must": true
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     900,
+     158,
+     1008,
+     778
+    ],
+    "must": false
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     980,
+     178,
+     1182,
+     858
+    ],
+    "must": false
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     1150,
+     0,
+     1280,
+     960
+    ],
+    "must": false
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     0,
+     0,
+     215,
+     905
+    ],
+    "must": false
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     385,
+     308,
+     440,
+     470
+    ],
+    "must": false
+   }
+  ],
+  "horizon_y_px": null,
+  "reference_px": {
+   "3:2": [
+    60,
+    86,
+    1060,
+    753
+   ],
+   "16:9": [
+    0,
+    110,
+    1100,
+    729
+   ]
+  }
+ },
+ "group_07.jpg": {
+  "w": 851,
+  "h": 1280,
+  "subjects": [
+   {
+    "kind": "person",
+    "box_px": [
+     315,
+     822,
+     465,
+     1110
+    ],
+    "must": true
+   },
+   {
+    "kind": "face",
+    "box_px": [
+     350,
+     828,
+     425,
+     905
+    ],
+    "must": true
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     440,
+     785,
+     565,
+     1005
+    ],
+    "must": true
+   },
+   {
+    "kind": "face",
+    "box_px": [
+     478,
+     795,
+     535,
+     858
+    ],
+    "must": true
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     558,
+     840,
+     698,
+     1060
+    ],
+    "must": true
+   },
+   {
+    "kind": "face",
+    "box_px": [
+     590,
+     845,
+     662,
+     925
+    ],
+    "must": true
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     425,
+     918,
+     588,
+     1160
+    ],
+    "must": true
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     205,
+     895,
+     340,
+     1150
+    ],
+    "must": true
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     635,
+     800,
+     851,
+     1160
+    ],
+    "must": false
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     160,
+     820,
+     320,
+     1000
+    ],
+    "must": false
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     45,
+     885,
+     170,
+     1000
+    ],
+    "must": false
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     358,
+     700,
+     435,
+     860
+    ],
+    "must": false
+   }
+  ],
+  "horizon_y_px": null,
+  "reference_px": {
+   "4:5": [
+    100,
+    404,
+    800,
+    1279
+   ],
+   "2:3": [
+    130,
+    320,
+    770,
+    1280
+   ]
+  }
+ },
+ "group_10.jpg": {
+  "w": 1280,
+  "h": 850,
+  "subjects": [
+   {
+    "kind": "person",
+    "box_px": [
+     610,
+     272,
+     990,
+     562
+    ],
+    "must": true
+   },
+   {
+    "kind": "face",
+    "box_px": [
+     855,
+     275,
+     980,
+     395
+    ],
+    "must": true
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     552,
+     228,
+     880,
+     455
+    ],
+    "must": true
+   },
+   {
+    "kind": "face",
+    "box_px": [
+     775,
+     232,
+     875,
+     372
+    ],
+    "must": true
+   }
+  ],
+  "horizon_y_px": null,
+  "reference_px": {
+   "3:2": [
+    280,
+    66,
+    1280,
+    733
+   ],
+   "4:5": [
+    450,
+    0,
+    1090,
+    800
+   ]
+  }
+ },
+ "group_11.jpg": {
+  "w": 1280,
+  "h": 854,
+  "subjects": [
+   {
+    "kind": "person",
+    "box_px": [
+     600,
+     220,
+     790,
+     695
+    ],
+    "must": true
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     262,
+     232,
+     420,
+     692
+    ],
+    "must": true
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     455,
+     243,
+     640,
+     690
+    ],
+    "must": true
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     730,
+     207,
+     895,
+     695
+    ],
+    "must": true
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     815,
+     222,
+     992,
+     690
+    ],
+    "must": true
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     38,
+     215,
+     130,
+     680
+    ],
+    "must": false
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     60,
+     210,
+     228,
+     682
+    ],
+    "must": false
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     483,
+     228,
+     625,
+     685
+    ],
+    "must": false
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     988,
+     163,
+     1208,
+     693
+    ],
+    "must": false
+   }
+  ],
+  "horizon_y_px": null,
+  "reference_px": {
+   "3:2": [
+    120,
+    96,
+    1120,
+    763
+   ],
+   "16:9": [
+    70,
+    120,
+    1170,
+    739
+   ]
+  }
+ },
+ "horizon_01.jpg": {
+  "w": 848,
+  "h": 1280,
+  "subjects": [
+   {
+    "kind": "person",
+    "box_px": [
+     640,
+     500,
+     705,
+     665
+    ],
+    "must": true
+   }
+  ],
+  "horizon_y_px": 605,
+  "reference_px": {
+   "4:5": [
+    148,
+    22,
+    848,
+    897
+   ],
+   "2:3": [
+    208,
+    285,
+    848,
+    1245
+   ]
+  }
+ },
+ "horizon_02.jpg": {
+  "w": 1280,
+  "h": 961,
+  "subjects": [
+   {
+    "kind": "person",
+    "box_px": [
+     914,
+     217,
+     931,
+     248
+    ],
+    "must": true
+   }
+  ],
+  "horizon_y_px": 124,
+  "reference_px": {
+   "16:9": [
+    180,
+    0,
+    1280,
+    619
+   ],
+   "3:2": [
+    200,
+    0,
+    1200,
+    667
+   ]
+  }
+ },
+ "horizon_03.jpg": {
+  "w": 1280,
+  "h": 960,
+  "subjects": [
+   {
+    "kind": "object",
+    "box_px": [
+     713,
+     612,
+     870,
+     945
+    ],
+    "must": true
+   }
+  ],
+  "horizon_y_px": 268,
+  "reference_px": {
+   "4:5": [
+    250,
+    84,
+    950,
+    959
+   ],
+   "5:4": [
+    140,
+    160,
+    1140,
+    960
+   ]
+  }
+ },
+ "horizon_04.jpg": {
+  "w": 1280,
+  "h": 960,
+  "subjects": [
+   {
+    "kind": "animal",
+    "box_px": [
+     487,
+     620,
+     640,
+     735
+    ],
+    "must": true
+   }
+  ],
+  "horizon_y_px": 300,
+  "reference_px": {
+   "16:9": [
+    100,
+    120,
+    1200,
+    739
+   ],
+   "4:5": [
+    120,
+    8,
+    820,
+    883
+   ]
+  }
+ },
+ "horizon_05.jpg": {
+  "w": 1280,
+  "h": 853,
+  "subjects": [
+   {
+    "kind": "person",
+    "box_px": [
+     638,
+     433,
+     795,
+     595
+    ],
+    "must": true
+   },
+   {
+    "kind": "person",
+    "box_px": [
+     517,
+     430,
+     581,
+     488
+    ],
+    "must": false
+   }
+  ],
+  "horizon_y_px": 364,
+  "reference_px": {
+   "3:2": [
+    280,
+    142,
+    1280,
+    809
+   ],
+   "16:9": [
+    180,
+    158,
+    1280,
+    777
+   ]
+  }
+ },
+ "horizon_06.jpg": {
+  "w": 1280,
+  "h": 853,
+  "subjects": [
+   {
+    "kind": "person",
+    "box_px": [
+     540,
+     348,
+     702,
+     605
+    ],
+    "must": true
+   },
+   {
+    "kind": "face",
+    "box_px": [
+     636,
+     352,
+     666,
+     388
+    ],
+    "must": true
+   }
+  ],
+  "horizon_y_px": 100,
+  "reference_px": {
+   "4:5": [
+    230,
+    20,
+    890,
+    845
+   ],
+   "16:9": [
+    100,
+    60,
+    1200,
+    679
+   ]
+  }
+ },
+ "horizon_07.jpg": {
+  "w": 1280,
+  "h": 960,
+  "subjects": [
+   {
+    "kind": "object",
+    "box_px": [
+     143,
+     0,
+     975,
+     615
+    ],
+    "must": true
+   },
+   {
+    "kind": "animal",
+    "box_px": [
+     58,
+     195,
+     108,
+     235
+    ],
+    "must": false
+   },
+   {
+    "kind": "animal",
+    "box_px": [
+     395,
+     98,
+     445,
+     148
+    ],
+    "must": false
+   },
+   {
+    "kind": "animal",
+    "box_px": [
+     527,
+     152,
+     578,
+     177
+    ],
+    "must": false
+   }
+  ],
+  "horizon_y_px": 415,
+  "reference_px": {
+   "16:9": [
+    60,
+    0,
+    1160,
+    619
+   ],
+   "1:1": [
+    100,
+    0,
+    1000,
+    900
+   ]
+  }
+ },
+ "horizon_08.jpg": {
+  "w": 1280,
+  "h": 850,
+  "subjects": [
+   {
+    "kind": "object",
+    "box_px": [
+     68,
+     218,
+     615,
+     615
+    ],
+    "must": true
+   }
+  ],
+  "horizon_y_px": 470,
+  "reference_px": {
+   "3:2": [
+    0,
+    0,
+    1100,
+    733
+   ],
+   "5:4": [
+    0,
+    0,
+    1000,
+    800
+   ]
+  }
+ },
+ "object_01.jpg": {
+  "w": 1280,
+  "h": 1280,
+  "subjects": [
+   {
+    "kind": "object",
+    "box_px": [
+     230,
+     98,
+     392,
+     1172
+    ],
+    "must": true
+   }
+  ],
+  "horizon_y_px": null,
+  "reference_px": {
+   "4:5": [
+    0,
+    70,
+    900,
+    1195
+   ],
+   "1:1": [
+    0,
+    90,
+    1100,
+    1190
+   ]
+  }
+ },
+ "object_02.jpg": {
+  "w": 964,
+  "h": 1280,
+  "subjects": [
+   {
+    "kind": "object",
+    "box_px": [
+     400,
+     72,
+     538,
+     1250
+    ],
+    "must": true
+   }
+  ],
+  "horizon_y_px": null,
+  "reference_px": {
+   "2:3": [
+    69,
+    65,
+    869,
+    1265
+   ],
+   "9:16": [
+    119,
+    28,
+    819,
+    1272
+   ]
+  }
+ },
+ "object_03.jpg": {
+  "w": 1280,
+  "h": 853,
+  "subjects": [
+   {
+    "kind": "object",
+    "box_px": [
+     245,
+     60,
+     812,
+     853
+    ],
+    "must": true
+   }
+  ],
+  "horizon_y_px": null,
+  "reference_px": {
+   "1:1": [
+    128,
+    53,
+    928,
+    853
+   ],
+   "4:5": [
+    208,
+    53,
+    848,
+    853
+   ]
+  }
+ },
+ "object_04.jpg": {
+  "w": 1280,
+  "h": 960,
+  "subjects": [
+   {
+    "kind": "object",
+    "box_px": [
+     48,
+     285,
+     432,
+     822
+    ],
+    "must": true
+   }
+  ],
+  "horizon_y_px": null,
+  "reference_px": {
+   "3:2": [
+    0,
+    186,
+    1000,
+    853
+   ],
+   "4:5": [
+    0,
+    62,
+    700,
+    937
+   ]
+  }
+ },
+ "object_05.jpg": {
+  "w": 1280,
+  "h": 960,
+  "subjects": [
+   {
+    "kind": "object",
+    "box_px": [
+     380,
+     80,
+     1055,
+     955
+    ],
+    "must": true
+   }
+  ],
+  "horizon_y_px": null,
+  "reference_px": {
+   "4:5": [
+    360,
+    60,
+    1080,
+    960
+   ],
+   "1:1": [
+    268,
+    60,
+    1168,
+    960
+   ]
+  }
+ },
+ "object_06.jpg": {
+  "w": 1280,
+  "h": 960,
+  "subjects": [
+   {
+    "kind": "object",
+    "box_px": [
+     382,
+     165,
+     963,
+     960
+    ],
+    "must": true
+   }
+  ],
+  "horizon_y_px": null,
+  "reference_px": {
+   "4:5": [
+    352,
+    160,
+    992,
+    960
+   ],
+   "1:1": [
+    262,
+    140,
+    1082,
+    960
+   ]
+  }
+ },
+ "object_07.jpg": {
+  "w": 1280,
+  "h": 1280,
+  "subjects": [
+   {
+    "kind": "object",
+    "box_px": [
+     243,
+     282,
+     1022,
+     888
+    ],
+    "must": true
+   }
+  ],
+  "horizon_y_px": null,
+  "reference_px": {
+   "1:1": [
+    132,
+    90,
+    1132,
+    1090
+   ],
+   "5:4": [
+    82,
+    145,
+    1182,
+    1025
+   ]
+  }
+ },
+ "object_08.jpg": {
+  "w": 960,
+  "h": 1280,
+  "subjects": [
+   {
+    "kind": "object",
+    "box_px": [
+     178,
+     92,
+     718,
+     1198
+    ],
+    "must": true
+   }
+  ],
+  "horizon_y_px": null,
+  "reference_px": {
+   "4:5": [
+    30,
+    78,
+    930,
+    1203
+   ],
+   "2:3": [
+    63,
+    62,
+    833,
+    1217
+   ]
+  }
+ },
+ "object_09.jpg": {
+  "w": 1280,
+  "h": 848,
+  "subjects": [
+   {
+    "kind": "object",
+    "box_px": [
+     525,
+     122,
+     735,
+     720
+    ],
+    "must": true
+   }
+  ],
+  "horizon_y_px": null,
+  "reference_px": {
+   "3:2": [
+    130,
+    96,
+    1130,
+    763
+   ],
+   "4:5": [
+    310,
+    30,
+    950,
+    830
+   ]
+  }
+ },
+ "symmetric_01.jpg": {
+  "w": 1280,
+  "h": 960,
+  "subjects": [],
+  "horizon_y_px": null,
+  "reference_px": {
+   "4:5": [
+    236,
+    0,
+    1004,
+    960
+   ],
+   "16:9": [
+    0,
+    130,
+    1242,
+    829
+   ]
+  }
+ },
+ "symmetric_02.jpg": {
+  "w": 1280,
+  "h": 964,
+  "subjects": [
+   {
+    "kind": "object",
+    "box_px": [
+     617,
+     186,
+     682,
+     388
+    ],
+    "must": true
+   }
+  ],
+  "horizon_y_px": null,
+  "reference_px": {
+   "4:5": [
+    264,
+    0,
+    1035,
+    964
+   ],
+   "3:2": [
+    50,
+    82,
+    1250,
+    882
+   ]
+  }
+ },
+ "symmetric_03.jpg": {
+  "w": 1280,
+  "h": 964,
+  "subjects": [
+   {
+    "kind": "object",
+    "box_px": [
+     556,
+     200,
+     742,
+     378
+    ],
+    "must": true
+   }
+  ],
+  "horizon_y_px": null,
+  "reference_px": {
+   "5:4": [
+    112,
+    52,
+    1187,
+    912
+   ],
+   "2:3": [
+    330,
+    2,
+    970,
+    962
+   ]
+  }
+ },
+ "symmetric_04.jpg": {
+  "w": 1280,
+  "h": 964,
+  "subjects": [],
+  "horizon_y_px": null,
+  "reference_px": {
+   "7:5": [
+    35,
+    72,
+    1185,
+    893
+   ],
+   "1:1": [
+    160,
+    32,
+    1060,
+    932
+   ]
+  }
+ },
+ "symmetric_05.jpg": {
+  "w": 1280,
+  "h": 964,
+  "subjects": [
+   {
+    "kind": "object",
+    "box_px": [
+     380,
+     312,
+     858,
+     822
+    ],
+    "must": true
+   }
+  ],
+  "horizon_y_px": null,
+  "reference_px": {
+   "7:5": [
+    70,
+    89,
+    1170,
+    875
+   ],
+   "4:5": [
+    260,
+    32,
+    980,
+    932
+   ]
+  }
+ },
+ "symmetric_06.jpg": {
+  "w": 1280,
+  "h": 720,
+  "subjects": [
+   {
+    "kind": "object",
+    "box_px": [
+     412,
+     262,
+     495,
+     505
+    ],
+    "must": true
+   },
+   {
+    "kind": "object",
+    "box_px": [
+     758,
+     264,
+     842,
+     498
+    ],
+    "must": true
+   }
+  ],
+  "horizon_y_px": null,
+  "reference_px": {
+   "16:9": [
+    76,
+    50,
+    1176,
+    669
+   ],
+   "4:5": [
+    338,
+    0,
+    914,
+    720
+   ]
+  }
+ },
+ "symmetric_07.jpg": {
+  "w": 1280,
+  "h": 797,
+  "subjects": [
+   {
+    "kind": "object",
+    "box_px": [
+     105,
+     212,
+     322,
+     662
+    ],
+    "must": true
+   },
+   {
+    "kind": "object",
+    "box_px": [
+     908,
+     220,
+     1100,
+     665
+    ],
+    "must": true
+   }
+  ],
+  "horizon_y_px": null,
+  "reference_px": {
+   "16:9": [
+    27,
+    76,
+    1177,
+    723
+   ],
+   "3:2": [
+    37,
+    24,
+    1167,
+    777
+   ]
+  }
+ },
+ "symmetric_08.jpg": {
+  "w": 1280,
+  "h": 853,
+  "subjects": [
+   {
+    "kind": "object",
+    "box_px": [
+     608,
+     205,
+     692,
+     495
+    ],
+    "must": true
+   },
+   {
+    "kind": "object",
+    "box_px": [
+     230,
+     255,
+     410,
+     715
+    ],
+    "must": true
+   },
+   {
+    "kind": "object",
+    "box_px": [
+     980,
+     262,
+     1170,
+     715
+    ],
+    "must": true
+   }
+  ],
+  "horizon_y_px": null,
+  "reference_px": {
+   "5:4": [
+    107,
+    0,
+    1173,
+    853
+   ],
+   "3:2": [
+    75,
+    50,
+    1205,
+    803
+   ]
+  }
+ },
+ "symmetric_09.jpg": {
+  "w": 964,
+  "h": 1280,
+  "subjects": [
+   {
+    "kind": "object",
+    "box_px": [
+     420,
+     428,
+     543,
+     646
+    ],
+    "must": true
+   }
+  ],
+  "horizon_y_px": null,
+  "reference_px": {
+   "4:5": [
+    52,
+    102,
+    912,
+    1177
+   ],
+   "1:1": [
+    32,
+    250,
+    932,
+    1150
+   ]
+  }
+ }
+}

@@ -1,0 +1,628 @@
+{
+ "action_01.jpg": [
+  {
+   "subject": 0,
+   "point_px": [
+    440,
+    430
+   ]
+  }
+ ],
+ "action_02.jpg": [
+  {
+   "subject": 0,
+   "point_px": [
+    500,
+    270
+   ]
+  }
+ ],
+ "action_03.jpg": [
+  {
+   "subject": 0,
+   "point_px": [
+    350,
+    440
+   ]
+  }
+ ],
+ "action_04.jpg": [
+  {
+   "subject": 0,
+   "point_px": [
+    585,
+    500
+   ]
+  },
+  {
+   "subject": 1,
+   "point_px": [
+    648,
+    448
+   ]
+  }
+ ],
+ "action_05.jpg": [
+  {
+   "subject": 0,
+   "point_px": [
+    880,
+    380
+   ]
+  }
+ ],
+ "action_06.jpg": [
+  {
+   "subject": 0,
+   "point_px": [
+    600,
+    470
+   ]
+  },
+  {
+   "subject": 2,
+   "point_px": [
+    705,
+    430
+   ]
+  }
+ ],
+ "action_07.jpg": [
+  {
+   "subject": 0,
+   "point_px": [
+    690,
+    620
+   ]
+  }
+ ],
+ "animal_01.jpg": [
+  {
+   "subject": 0,
+   "point_px": [
+    650,
+    390
+   ]
+  }
+ ],
+ "animal_02.jpg": [
+  {
+   "subject": 0,
+   "point_px": [
+    600,
+    400
+   ]
+  }
+ ],
+ "animal_03.jpg": [
+  {
+   "subject": 0,
+   "point_px": [
+    900,
+    420
+   ]
+  }
+ ],
+ "animal_04.jpg": [
+  {
+   "subject": 0,
+   "point_px": [
+    600,
+    480
+   ]
+  }
+ ],
+ "animal_05.jpg": [
+  {
+   "subject": 0,
+   "point_px": [
+    520,
+    560
+   ]
+  }
+ ],
+ "animal_06.jpg": [
+  {
+   "subject": 0,
+   "point_px": [
+    650,
+    330
+   ]
+  }
+ ],
+ "animal_07.jpg": [
+  {
+   "subject": 0,
+   "point_px": [
+    545,
+    420
+   ]
+  }
+ ],
+ "animal_08.jpg": [
+  {
+   "subject": 0,
+   "point_px": [
+    595,
+    420
+   ]
+  }
+ ],
+ "group_01.jpg": [
+  {
+   "subject": 0,
+   "point_px": [
+    603,
+    533
+   ]
+  },
+  {
+   "subject": 2,
+   "point_px": [
+    176,
+    576
+   ]
+  },
+  {
+   "subject": 4,
+   "point_px": [
+    279,
+    576
+   ]
+  },
+  {
+   "subject": 6,
+   "point_px": [
+    384,
+    576
+   ]
+  },
+  {
+   "subject": 8,
+   "point_px": [
+    501,
+    555
+   ]
+  },
+  {
+   "subject": 10,
+   "point_px": [
+    693,
+    555
+   ]
+  },
+  {
+   "subject": 12,
+   "point_px": [
+    800,
+    576
+   ]
+  },
+  {
+   "subject": 14,
+   "point_px": [
+    901,
+    576
+   ]
+  },
+  {
+   "subject": 16,
+   "point_px": [
+    1029,
+    576
+   ]
+  }
+ ],
+ "group_02.jpg": [
+  {
+   "subject": 0,
+   "point_px": [
+    560,
+    420
+   ]
+  },
+  {
+   "subject": 2,
+   "point_px": [
+    430,
+    450
+   ]
+  },
+  {
+   "subject": 4,
+   "point_px": [
+    260,
+    700
+   ]
+  },
+  {
+   "subject": 6,
+   "point_px": [
+    650,
+    420
+   ]
+  },
+  {
+   "subject": 7,
+   "point_px": [
+    835,
+    400
+   ]
+  }
+ ],
+ "group_05.jpg": [
+  {
+   "subject": 0,
+   "point_px": [
+    950,
+    560
+   ]
+  }
+ ],
+ "group_06.jpg": [
+  {
+   "subject": 0,
+   "point_px": [
+    515,
+    370
+   ]
+  },
+  {
+   "subject": 1,
+   "point_px": [
+    595,
+    450
+   ]
+  },
+  {
+   "subject": 2,
+   "point_px": [
+    275,
+    320
+   ]
+  },
+  {
+   "subject": 3,
+   "point_px": [
+    790,
+    462
+   ]
+  }
+ ],
+ "group_07.jpg": [
+  {
+   "subject": 0,
+   "point_px": [
+    390,
+    1010
+   ]
+  },
+  {
+   "subject": 2,
+   "point_px": [
+    500,
+    935
+   ]
+  },
+  {
+   "subject": 4,
+   "point_px": [
+    625,
+    950
+   ]
+  },
+  {
+   "subject": 6,
+   "point_px": [
+    500,
+    1060
+   ]
+  },
+  {
+   "subject": 7,
+   "point_px": [
+    265,
+    1000
+   ]
+  }
+ ],
+ "group_10.jpg": [
+  {
+   "subject": 0,
+   "point_px": [
+    930,
+    440
+   ]
+  },
+  {
+   "subject": 2,
+   "point_px": [
+    800,
+    415
+   ]
+  }
+ ],
+ "group_11.jpg": [
+  {
+   "subject": 0,
+   "point_px": [
+    690,
+    330
+   ]
+  },
+  {
+   "subject": 1,
+   "point_px": [
+    340,
+    345
+   ]
+  },
+  {
+   "subject": 2,
+   "point_px": [
+    530,
+    350
+   ]
+  },
+  {
+   "subject": 3,
+   "point_px": [
+    810,
+    330
+   ]
+  },
+  {
+   "subject": 4,
+   "point_px": [
+    910,
+    350
+   ]
+  }
+ ],
+ "horizon_01.jpg": [
+  {
+   "subject": 0,
+   "point_px": [
+    672,
+    590
+   ]
+  }
+ ],
+ "horizon_02.jpg": [
+  {
+   "subject": 0,
+   "point_px": [
+    922,
+    232
+   ]
+  }
+ ],
+ "horizon_03.jpg": [
+  {
+   "subject": 0,
+   "point_px": [
+    790,
+    928
+   ]
+  }
+ ],
+ "horizon_04.jpg": [
+  {
+   "subject": 0,
+   "point_px": [
+    565,
+    665
+   ]
+  }
+ ],
+ "horizon_05.jpg": [
+  {
+   "subject": 0,
+   "point_px": [
+    708,
+    470
+   ]
+  }
+ ],
+ "horizon_06.jpg": [
+  {
+   "subject": 0,
+   "point_px": [
+    655,
+    440
+   ]
+  }
+ ],
+ "horizon_07.jpg": [
+  {
+   "subject": 0,
+   "point_px": [
+    400,
+    540
+   ]
+  }
+ ],
+ "horizon_08.jpg": [
+  {
+   "subject": 0,
+   "point_px": [
+    460,
+    560
+   ]
+  }
+ ],
+ "object_01.jpg": [
+  {
+   "subject": 0,
+   "point_px": [
+    315,
+    650
+   ]
+  }
+ ],
+ "object_02.jpg": [
+  {
+   "subject": 0,
+   "point_px": [
+    480,
+    700
+   ]
+  }
+ ],
+ "object_03.jpg": [
+  {
+   "subject": 0,
+   "point_px": [
+    470,
+    600
+   ]
+  }
+ ],
+ "object_04.jpg": [
+  {
+   "subject": 0,
+   "point_px": [
+    300,
+    620
+   ]
+  }
+ ],
+ "object_05.jpg": [
+  {
+   "subject": 0,
+   "point_px": [
+    770,
+    760
+   ]
+  }
+ ],
+ "object_06.jpg": [
+  {
+   "subject": 0,
+   "point_px": [
+    500,
+    530
+   ]
+  }
+ ],
+ "object_07.jpg": [
+  {
+   "subject": 0,
+   "point_px": [
+    600,
+    700
+   ]
+  }
+ ],
+ "object_08.jpg": [
+  {
+   "subject": 0,
+   "point_px": [
+    420,
+    780
+   ]
+  }
+ ],
+ "object_09.jpg": [
+  {
+   "subject": 0,
+   "point_px": [
+    590,
+    500
+   ]
+  }
+ ],
+ "symmetric_01.jpg": [],
+ "symmetric_02.jpg": [
+  {
+   "subject": 0,
+   "point_px": [
+    650,
+    345
+   ]
+  }
+ ],
+ "symmetric_03.jpg": [
+  {
+   "subject": 0,
+   "point_px": [
+    604,
+    300
+   ]
+  }
+ ],
+ "symmetric_04.jpg": [],
+ "symmetric_05.jpg": [
+  {
+   "subject": 0,
+   "point_px": [
+    620,
+    720
+   ]
+  }
+ ],
+ "symmetric_06.jpg": [
+  {
+   "subject": 0,
+   "point_px": [
+    452,
+    345
+   ]
+  },
+  {
+   "subject": 1,
+   "point_px": [
+    800,
+    345
+   ]
+  }
+ ],
+ "symmetric_07.jpg": [
+  {
+   "subject": 0,
+   "point_px": [
+    215,
+    330
+   ]
+  },
+  {
+   "subject": 1,
+   "point_px": [
+    1005,
+    330
+   ]
+  }
+ ],
+ "symmetric_08.jpg": [
+  {
+   "subject": 0,
+   "point_px": [
+    640,
+    300
+   ]
+  },
+  {
+   "subject": 1,
+   "point_px": [
+    305,
+    550
+   ]
+  },
+  {
+   "subject": 2,
+   "point_px": [
+    1082,
+    560
+   ]
+  }
+ ],
+ "symmetric_09.jpg": [
+  {
+   "subject": 0,
+   "point_px": [
+    482,
+    590
+   ]
+  }
+ ]
+}
