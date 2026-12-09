@@ -1,0 +1,310 @@
+{
+ "action_01.jpg": {
+  "point_px": [
+   450,
+   500
+  ],
+  "note": "inside the intended main subject, outside nested labelled subjects (faces/others)"
+ },
+ "action_02.jpg": {
+  "point_px": [
+   440,
+   520
+  ],
+  "note": "inside the intended main subject, outside nested labelled subjects (faces/others)"
+ },
+ "action_03.jpg": {
+  "point_px": [
+   380,
+   420
+  ],
+  "note": "inside the intended main subject, outside nested labelled subjects (faces/others)"
+ },
+ "action_04.jpg": {
+  "point_px": [
+   760,
+   380
+  ],
+  "note": "inside the intended main subject, outside nested labelled subjects (faces/others)"
+ },
+ "action_05.jpg": {
+  "point_px": [
+   400,
+   480
+  ],
+  "note": "inside the intended main subject, outside nested labelled subjects (faces/others)"
+ },
+ "action_06.jpg": {
+  "point_px": [
+   500,
+   330
+  ],
+  "note": "inside the intended main subject, outside nested labelled subjects (faces/others)"
+ },
+ "action_07.jpg": {
+  "point_px": [
+   300,
+   760
+  ],
+  "note": "inside the intended main subject, outside nested labelled subjects (faces/others)"
+ },
+ "animal_01.jpg": {
+  "point_px": [
+   560,
+   430
+  ],
+  "note": "inside the intended main subject, outside nested labelled subjects (faces/others)"
+ },
+ "animal_02.jpg": {
+  "point_px": [
+   600,
+   320
+  ],
+  "note": "inside the intended main subject, outside nested labelled subjects (faces/others)"
+ },
+ "animal_03.jpg": {
+  "point_px": [
+   780,
+   440
+  ],
+  "note": "inside the intended main subject, outside nested labelled subjects (faces/others)"
+ },
+ "animal_04.jpg": {
+  "point_px": [
+   560,
+   400
+  ],
+  "note": "inside the intended main subject, outside nested labelled subjects (faces/others)"
+ },
+ "animal_05.jpg": {
+  "point_px": [
+   800,
+   300
+  ],
+  "note": "inside the intended main subject, outside nested labelled subjects (faces/others)"
+ },
+ "animal_06.jpg": {
+  "point_px": [
+   650,
+   400
+  ],
+  "note": "inside the intended main subject, outside nested labelled subjects (faces/others)"
+ },
+ "animal_07.jpg": {
+  "point_px": [
+   640,
+   650
+  ],
+  "note": "inside the intended main subject, outside nested labelled subjects (faces/others)"
+ },
+ "group_01.jpg": {
+  "point_px": [
+   480,
+   700
+  ],
+  "note": "inside the intended main subject, outside nested labelled subjects (faces/others)"
+ },
+ "group_02.jpg": {
+  "point_px": [
+   640,
+   360
+  ],
+  "note": "inside the intended main subject, outside nested labelled subjects (faces/others)"
+ },
+ "group_03.jpg": {
+  "point_px": [
+   530,
+   300
+  ],
+  "note": "inside the intended main subject, outside nested labelled subjects (faces/others)"
+ },
+ "group_04.jpg": {
+  "point_px": [
+   880,
+   480
+  ],
+  "note": "inside the intended main subject, outside nested labelled subjects (faces/others)"
+ },
+ "group_05.jpg": {
+  "point_px": [
+   590,
+   500
+  ],
+  "note": "inside the intended main subject, outside nested labelled subjects (faces/others)"
+ },
+ "group_06.jpg": {
+  "point_px": [
+   330,
+   450
+  ],
+  "note": "inside the intended main subject, outside nested labelled subjects (faces/others)"
+ },
+ "group_07.jpg": {
+  "point_px": [
+   715,
+   520
+  ],
+  "note": "inside the intended main subject, outside nested labelled subjects (faces/others)"
+ },
+ "horizon_01.jpg": {
+  "point_px": [
+   700,
+   600
+  ],
+  "note": "inside the intended main subject, outside nested labelled subjects (faces/others)"
+ },
+ "horizon_02.jpg": {
+  "point_px": [
+   525,
+   618
+  ],
+  "note": "inside the intended main subject, outside nested labelled subjects (faces/others)"
+ },
+ "horizon_03.jpg": {
+  "point_px": [
+   670,
+   380
+  ],
+  "note": "inside the intended main subject, outside nested labelled subjects (faces/others)"
+ },
+ "horizon_04.jpg": {
+  "point_px": [
+   760,
+   725
+  ],
+  "note": "inside the intended main subject, outside nested labelled subjects (faces/others)"
+ },
+ "horizon_05.jpg": {
+  "point_px": [
+   700,
+   622
+  ],
+  "note": "inside the intended main subject, outside nested labelled subjects (faces/others)"
+ },
+ "horizon_06.jpg": {
+  "point_px": [
+   300,
+   420
+  ],
+  "note": "inside the intended main subject, outside nested labelled subjects (faces/others)"
+ },
+ "horizon_07.jpg": {
+  "point_px": [
+   410,
+   580
+  ],
+  "note": "inside the intended main subject, outside nested labelled subjects (faces/others)"
+ },
+ "object_01.jpg": {
+  "point_px": [
+   640,
+   235
+  ],
+  "note": "inside the intended main subject, outside nested labelled subjects (faces/others)"
+ },
+ "object_02.jpg": {
+  "point_px": [
+   600,
+   400
+  ],
+  "note": "inside the intended main subject, outside nested labelled subjects (faces/others)"
+ },
+ "object_03.jpg": {
+  "point_px": [
+   680,
+   300
+  ],
+  "note": "inside the intended main subject, outside nested labelled subjects (faces/others)"
+ },
+ "object_04.jpg": {
+  "point_px": [
+   265,
+   250
+  ],
+  "note": "inside the intended main subject, outside nested labelled subjects (faces/others)"
+ },
+ "object_05.jpg": {
+  "point_px": [
+   645,
+   350
+  ],
+  "note": "inside the intended main subject, outside nested labelled subjects (faces/others)"
+ },
+ "object_06.jpg": {
+  "point_px": [
+   770,
+   560
+  ],
+  "note": "inside the intended main subject, outside nested labelled subjects (faces/others)"
+ },
+ "object_07.jpg": {
+  "point_px": [
+   464,
+   560
+  ],
+  "note": "inside the intended main subject, outside nested labelled subjects (faces/others)"
+ },
+ "object_08.jpg": {
+  "point_px": [
+   1012,
+   330
+  ],
+  "note": "inside the intended main subject, outside nested labelled subjects (faces/others)"
+ },
+ "object_09.jpg": {
+  "point_px": [
+   720,
+   290
+  ],
+  "note": "inside the intended main subject, outside nested labelled subjects (faces/others)"
+ },
+ "symmetric_01.jpg": {
+  "point_px": [
+   560,
+   300
+  ],
+  "note": "inside the intended main subject, outside nested labelled subjects (faces/others)"
+ },
+ "symmetric_02.jpg": {
+  "point_px": [
+   600,
+   560
+  ],
+  "note": "inside the intended main subject, outside nested labelled subjects (faces/others)"
+ },
+ "symmetric_03.jpg": {
+  "point_px": [
+   650,
+   300
+  ],
+  "note": "inside the intended main subject, outside nested labelled subjects (faces/others)"
+ },
+ "symmetric_04.jpg": {
+  "point_px": [
+   650,
+   285
+  ],
+  "note": "inside the intended main subject, outside nested labelled subjects (faces/others)"
+ },
+ "symmetric_05.jpg": {
+  "point_px": [
+   640,
+   580
+  ],
+  "note": "inside the intended main subject, outside nested labelled subjects (faces/others)"
+ },
+ "symmetric_06.jpg": {
+  "point_px": [
+   408,
+   1010
+  ],
+  "note": "inside the intended main subject, outside nested labelled subjects (faces/others)"
+ },
+ "symmetric_07.jpg": {
+  "point_px": [
+   650,
+   262
+  ],
+  "note": "inside the intended main subject, outside nested labelled subjects (faces/others)"
+ }
+}

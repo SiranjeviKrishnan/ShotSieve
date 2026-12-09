@@ -482,3 +482,25 @@ Kept: best-of-3 and ref_gap improve and neither containment nor the stranger rat
 - Online pairwise logistic update (lr 0.15, L2 0.02): Apply = the taken candidate beats the other shown ones; adjust = the adjusted rect (features recomputed in the scene of that suggestion) beats the suggestion it replaced; Reject of candidate k = k loses against the mean of the others (half weight); reject of "all" learns nothing.
 - **No effect below 30 events**, then the effect ramps up over the next 60 events and is **capped at 0.35** score units (the blended score is in z-units; a typical gap between two good crops is about 0.5), as a `tanh` bonus on the 30 hand-made and geometry features, so it can reorder close candidates and never override constraints or warnings.
 - **Reset:** the personal culling model has no reset in the UI or menu, so there is none for this either: `shotsieve crop-taste` shows the event count, `shotsieve crop-taste --reset` deletes the file, `GET /api/crop_taste` and `POST /api/crop_taste/reset` do the same for the app. Tests: `tests/test_crop_rerank.py` (30-event threshold, cap, a user who always takes the best "thirds" crop is learned and persisted, adjust / reject / bad input, suggest history -> file, CLI).
+
+## 17. Held-out #4 (scored once, 2026-12-09)
+
+Set `tests/fixtures/crop4`: 44 CC0 Wikimedia Commons photos (7 symmetric, 7 horizon, 7 animal, 7 group, 7 action, 9 object), labelled by a new independent labeller who did not open the crop code, harness, docs or older sets. Labels frozen, sha256 `b04f453fe8fcf396800d55dffcee566031f333c32d87133bb01411405d453381`. Two photos turned out to share a Commons source with TRAIN images (`animal_07` = crop/animal_04, `horizon_02` = crop/horizon_01) and are excluded from scoring, leaving **42 images, 336 pairs**. Scored once with the frozen harness v3 (sha `d1e88ac4...`) by `scripts/score_crop_heldout4.py`; result in `tests/fixtures/crop4_heldout_result.json`.
+
+| metric | held-out #4 | target | |
+|---|---|---|---|
+| containment (flagged counts) | 94.5 % (raw 83.8 %) | >= 99 % | MISS |
+| no_cut_without_warning | **85.6 % (13 SILENT pairs / 139 cut)** | 100 % | MISS |
+| infeasible flagged | 93.1 % | | |
+| stranger cut rate | 0.0 % (25 pairs) | <= 10 % | PASS |
+| best-of-3 (ref_best_rate) | 57.1 % (48/84) | >= 70 % | MISS |
+| ref_gap | +0.040 | > 0 | PASS |
+| contain_gain vs centre | +9.4 pts | >= +5 | PASS |
+| faces cut | 0 | 0 | PASS |
+| person recall | 87.1 % | | PASS |
+| click | 100 % | | PASS |
+| point_contains_rate | 93.0 % | >= 95 % | MISS |
+| point region contains / IoU >= 0.5 | 41.2 % / 29.4 % | quality targets | MISS |
+| false-alarm rate | 40.6 % (80/197) | 25 % line | above |
+
+Silent pairs: object_04 (1:1, 5:4, 3:2, 7:5), object_09 (1:1, 3:2, 16:9), symmetric_02 (3:2, 16:9, 7:5), action_01 (5:4, 7:5), object_03 (16:9). 8 of 13 are single labelled objects the detector does not box (statues / signs); symmetric_02's "subject" is a scene region covering 69 % of the frame (a label style the train set never had); action_01 is a 9-person scene whose must person covers 63 %. **STOP RULE hit: silent cuts on a fresh set. No code was changed; the user decides the next step. Set #4 is BURNED.**

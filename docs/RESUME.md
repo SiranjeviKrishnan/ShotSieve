@@ -1,6 +1,9 @@
 # Resume here (handoff, 2026-12-08; v0.2.0 released; crop stays Beta)
 
-## >>> NEXT (2026-12-08, read this first) <<<
+## >>> NEXT (2026-12-09, read this first) <<<
+- **Crop held-out #4 scored once (2026-12-09): STOP RULE hit, 13 SILENT cut pairs / 139 (no_cut_without_warning 85.6 %), best-of-3 57.1 %, stranger 0 %, false alarms 40.6 %.** Mostly single objects (statues/signs) the detector does not box, plus one scene-region "subject" (symmetric_02) and one 9-person scene (action_01). No code changed; **the user decides** (e.g. Opus plan for object/scene subjects on train incl. #4, then a held-out #5; or accept crop as Beta and move on to the benchmark + Universal Embedder). Set #4 is BURNED (can become train). Details docs/11_CROP.md section 17. Review #14 not run (it reviews the fix that follows).
+
+## >>> Previous NEXT (2026-12-08) <<<
 - **v0.2.0 released (2026-12-08)** by pushing tag `v0.2.0` (the release workflow builds the `.dmg`); notes in CHANGELOG.md. Next, in order: (1) crop held-out #4 (>= 40 CC0 images incl. symmetric and horizon scenes, a labeller who has not seen the code, scored once with the frozen harness v3) and independent review #14; (2) re-measure the benchmark on a quiet machine; (3) Universal Embedder (EmbeddingGemma) A/B against SigLIP2 for search.
 - **State at handoff (2026-12-08):** `main` = release commit of v0.2.0, CI green, release assets: arm64 `.dmg` + `.sha256` + GPL sources. The user tested v0.2.0 by hand and confirmed it all works (grid shows on folder pick, crop -> Lightroom for RAW and JPEG/HEIC copies, AI composition, denoise sliders, date filter).
 - **Open (small):** the v0.2.0 release page body is GitHub's default (licence note + compare link); paste the CHANGELOG 0.2.0 section into it (`gh` is not installed on this machine; `brew install gh && gh auth login`, then `gh release edit v0.2.0 --notes-file <file>`).
