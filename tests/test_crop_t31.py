@@ -132,11 +132,36 @@ def test_plinth_is_attached_sky_is_background_tree_is_not_attached():
     assert not sc.aps_cut(0.0, 0.0, 1.0, 1.0)  # the frame edge is never a cut
 
 
-def test_persons_faces_and_user_boxes_have_no_attached_segments():
+def test_faces_and_user_boxes_have_no_attached_segments():
     seg = pf.segments(_grid(), 6)
-    for kind in ("person", "face", "user"):
+    for kind in ("face", "user"):
         sc, _ = _statue_scene(seg, kind=kind)
         assert sc.aps == []
+
+
+def test_a_statue_detected_as_person_gets_its_plinth_with_the_person_thresholds():
+    """T31 follow-up (user cap 45 %): object_03 16:9, a statue detected as `person`; the plinth
+    segment (small, directly below, gap 2) is attached; a cut needs >= APS_PERSON_MIN_OUT
+    patches."""
+    seg = pf.segments(_grid(), 6)
+    sc, _ = _statue_scene(seg, kind="person")
+    assert len(sc.aps) == 1 and sc.aps[0][14:18, 9:16].any()
+    assert sc.aps_cut(0.0, 0.0, 1.0, 15 / GH + 0.01) is True  # three plinth rows out (21 patches)
+    assert sc.aps_cut(0.0, 0.0, 1.0, 16 / GH + 0.01) is False  # two rows: 14 < 16
+    assert sc.aps_cut(0.0, 0.0, 1.0, 18 / GH + 0.01) is False  # plinth held
+    big = np.array(seg)
+    big[14:18, 0:28] = big[16, 12]  # a plinth wider than APS_PERSON_BG_AREA is background
+    sc2, _ = _statue_scene(big, kind="person")
+    assert sc2.aps == []
+    sc3, _ = _statue_scene(seg, kind="object")  # objects keep their own thresholds
+    assert sc3.aps_cut(0.0, 0.0, 1.0, 16 / GH + 0.01) is True
+
+
+def test_a_person_with_a_selected_face_mode_has_no_attached_segments():
+    seg = pf.segments(_grid(), 6)
+    sc, s = _statue_scene(seg, kind="person")
+    s.select_mode = "face"
+    assert Scene([s], [s], FW, FH, segments=seg).aps == []
 
 
 def test_aps_adds_a_warning_but_never_changes_the_candidates(monkeypatch):

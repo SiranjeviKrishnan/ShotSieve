@@ -74,7 +74,7 @@ Original options:
 | stranger cut rate (top-1) | <= 10 % | <= 7.4 % (T30) | report |
 | best-of-3 | report | >= 73.1 % in-sample / >= 71.5 % LOO (not lower) | report (aim >= 65 %) |
 | point_contains_rate | >= 97 % | 100 % | >= 95 % |
-| **false-alarm rate (cap)** | **<= 42 %** | **<= 41 %** (T30 38.0 %; at most +3 points) | report (was 40.6 %) |
+| **false-alarm rate (cap)** | **<= 45 %** (USER DECISION 2026-12-09, raised from 42 %: zero silent first; missing a cut is worse than an extra warning) | **<= 41 %** (T30 38.0 %; at most +3 points; reached 40.8 %) | report (was 40.6 %) |
 | crop suggest warm p95 | <= 40 ms | | |
 
 Always report false alarms split by rule (halo / peak / enclosing / attached object / APS) and list each new false-alarm pair. `--click-map legacy` numbers are reported next to these, not gated.

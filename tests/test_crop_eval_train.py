@@ -100,3 +100,23 @@ def test_harness_sha_check_fails_on_a_changed_copy(tmp_path):
     bad.write_bytes(Path(ce.__file__).read_bytes() + b"\n# x\n")
     with pytest.raises(AssertionError):
         et.check_harness(bad)
+
+
+def test_object_03_16x9_is_flagged_with_the_subject_click_map(tmp_path, patched):
+    """T31 follow-up (user cap 45 %, zero silent): the statue of crop4 object_03 is detected as a
+    `person`; its plinth segment makes the 16:9 crop (which cuts the plinth) carry a warning."""
+    import shutil
+
+    d, lab, _ = et.sets()["crop4"]
+    key = "crop4__object_03.jpg"
+    folder = tmp_path / "shoot"
+    folder.mkdir()
+    shutil.copy(d / "real" / "object_03.jpg", folder / key)
+    labels = {key: lab["object_03.jpg"]}
+    et.install_clicks(labels, "subject")
+    env = ce.Env(folder, [key], et.Settings())
+    try:
+        st = ce.evaluate(env, [key], labels)
+    finally:
+        env.close()
+    assert not [f for f in st["fails"] if "SILENT" in f], st["fails"]

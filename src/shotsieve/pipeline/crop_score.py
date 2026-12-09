@@ -140,7 +140,11 @@ APS_CONTACT = 2
 APS_OWN = 0.5
 APS_MIN_OUT = 8
 APS_MIN_FRAC = 0.05
-APS_PERSONS = False  # also for selected persons (statues are detected as persons)
+APS_PERSONS = True  # also for selected persons (statues are detected as persons), own thresholds:
+APS_PERSON_GAP = 2  # T31 follow-up (cap 45 %, object_03 16:9): the segment starts <= 2 rows under
+APS_PERSON_CONTACT = 2  # the person box, contact >= max(this, APS_BELOW of the box width),
+APS_PERSON_BG_AREA = 0.10  # is small (a plinth, not ground or a wall),
+APS_PERSON_MIN_OUT = 16  # and the crop leaves >= this many of its patches outside
 APS_ANIMALS = False
 APS_USE_EXT = False  # the grown extent instead of the detected box
 APS_BELOW = 0.7  # contact along the BOTTOM of the box: >= this share of the box width (0 = any)
@@ -512,6 +516,7 @@ class Scene:
         """Boolean patch masks of the segments attached to a selected object / point subject."""
         seg = self.segments
         out: list[np.ndarray] = []
+        self.aps_min_out: list[int] = []
         if not APS_ON or seg is None or not np.size(seg):
             return out
         kinds = {"object", "point"}
@@ -555,28 +560,42 @@ class Scene:
             rows_ = np.nonzero(box_m.any(1))[0]
             lo = int(rows_.max()) + 1
             hi = min(gh, lo + APS_GAP)
+            person = s.kind == "person"
+            if person:
+                hi = min(gh, lo + APS_PERSON_GAP)
+            contact = APS_PERSON_CONTACT if person else APS_CONTACT
             for m in info.values():
+                if person and m.mean() > APS_PERSON_BG_AREA:
+                    continue
                 if (m & region).sum() >= APS_OWN * m.sum():
                     continue  # the subject's own segment
                 if APS_BELOW > 0:  # the segment lies under the box (a plinth)
                     below = int(m[lo:hi, cols.min() : cols.max() + 1].sum()) if lo < gh else 0
-                    touch = below >= max(APS_CONTACT, APS_BELOW * len(cols))
+                    touch = below >= max(contact, APS_BELOW * len(cols))
                 else:
-                    touch = int((m & near).sum()) >= APS_CONTACT
-                if touch and not any((m == a).all() for a in out):
+                    touch = int((m & near).sum()) >= contact
+                if not touch:
+                    continue
+                min_out = APS_PERSON_MIN_OUT if person else APS_MIN_OUT
+                for k, a in enumerate(out):
+                    if (m == a).all():
+                        self.aps_min_out[k] = min(self.aps_min_out[k], min_out)
+                        break
+                else:
                     out.append(m)
+                    self.aps_min_out.append(min_out)
         return out
 
     def aps_cut(self, x0: float, y0: float, x1: float, y1: float) -> bool:
         """A crop leaves a real run of an attached part segment outside (T31 step 5)."""
-        for m in self.aps:
+        for m, min_out in zip(self.aps, self.aps_min_out, strict=True):
             gh, gw = m.shape
             ys = (np.arange(gh) + 0.5) / gh
             xs = (np.arange(gw) + 0.5) / gw
             inside = ((ys >= y0) & (ys <= y1))[:, None] & ((xs >= x0) & (xs <= x1))[None, :]
             n = int(m.sum())
             out = int((m & ~inside).sum())
-            if out >= max(APS_MIN_OUT, APS_MIN_FRAC * n) and (m & inside).any():
+            if out >= max(min_out, APS_MIN_FRAC * n) and (m & inside).any():
                 return True
         return False
 
