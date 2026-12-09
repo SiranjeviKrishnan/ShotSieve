@@ -137,7 +137,8 @@ def test_edge_must_cut_a_run_of_the_halo_to_be_flagged_t30():
     right = 14 / GW  # right edge of the last halo patch column
     assert not sc.halo_cut(0.0, 0.0, right + 0.002, 1.0)  # near, not through: no flag
     assert not sc.halo_cut(0.0, 0.0, 13 / GW + 0.002, 1.0)  # one column (6 patches) cut: tolerated
-    assert sc.halo_cut(0.0, 0.0, 12 / GW + 0.002, 1.0)  # two columns (12 patches) cut
+    assert not sc.halo_cut(0.0, 0.0, 12 / GW + 0.002, 1.0)  # two columns (12 < 16, T31 refit)
+    assert sc.halo_cut(0.0, 0.0, 11 / GW + 0.002, 1.0)  # three columns (18 patches) cut
     assert sc.halo_cut(0.0, 0.0, 1.0, 9 / GH + 0.002)  # half of the rows cut (bottom edge)
     assert not sc.halo_cut(0.0, 0.0, 1.0, 1.0)  # the frame edge is not a cut
     assert not sc.halo_cut(0.0, 0.0, 0.2, 0.2)  # misses the halo entirely

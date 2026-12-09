@@ -29,16 +29,17 @@ def _halo(kind, patches, box=None):
 def test_person_halo_tolerates_a_one_patch_graze_but_flags_a_real_cut():
     sc, _ = _halo("person", (8, 4, 14, 16))  # 6 x 12 = 72 patches
     assert not sc.halo_cut(0.0, 0.0, 14 / GW + 0.002, 1.0)  # only the grown ring is outside (14)
-    assert sc.halo_cut(0.0, 0.0, 13 / GW + 0.002, 1.0)  # a whole column plus the ring (28 >= 16)
+    assert sc.halo_cut(0.0, 0.0, 13 / GW + 0.002, 1.0)  # a whole column plus the ring (28 >= 24)
     assert not sc.halo_cut(0.0, 0.0, 1.0, 1.0)
 
 
 def test_an_object_needs_halo_patches_outside_the_crop_not_the_grown_ring():
     sc, _ = _halo("object", (8, 4, 14, 16))
-    # a 12-patch column outside the crop is above the person tolerance but flagged for an object
-    assert sc.halo_cut(0.0, 0.0, 13 / GW + 0.002, 1.0) is True  # 12 >= 8
+    # T31 refit: two 12-patch columns outside the crop (24 >= 16) are flagged for an object
+    assert sc.halo_cut(0.0, 0.0, 12 / GW + 0.002, 1.0) is True
+    assert not sc.halo_cut(0.0, 0.0, 13 / GW + 0.002, 1.0)  # one column (12 < 16)
     assert not sc.halo_cut(0.0, 0.0, 14 / GW + 0.002, 1.0)  # nothing of the halo itself is out
-    # the same halo as a person: 12 raw + ring = 28 >= 16, also flagged (both rules fire here)
+    # the same halo as a person: 12 raw + ring = 28 >= 24, also flagged (both rules fire here)
     scp, _ = _halo("person", (8, 4, 14, 16))
     assert scp.halo_cut(0.0, 0.0, 13 / GW + 0.002, 1.0)
 

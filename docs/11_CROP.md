@@ -504,3 +504,39 @@ Set `tests/fixtures/crop4`: 44 CC0 Wikimedia Commons photos (7 symmetric, 7 hori
 | false-alarm rate | 40.6 % (80/197) | 25 % line | above |
 
 Silent pairs: object_04 (1:1, 5:4, 3:2, 7:5), object_09 (1:1, 3:2, 16:9), symmetric_02 (3:2, 16:9, 7:5), action_01 (5:4, 7:5), object_03 (16:9). 8 of 13 are single labelled objects the detector does not box (statues / signs); symmetric_02's "subject" is a scene region covering 69 % of the frame (a label style the train set never had); action_01 is a 9-person scene whose must person covers 63 %. **STOP RULE hit: silent cuts on a fresh set. No code was changed; the user decides the next step. Set #4 is BURNED.**
+
+## 18. T31 (2026-12-09): fix pass after held-out #4 (train only)
+
+Plan: `docs/12_CROP_FIX4_PLAN.md`. Set #4 (42 scored images) is now TRAIN: crop + crop_h + crop2 + crop3 + crop4 = **130 images, 1040 pairs**. User decisions: symmetric_02's scene-region must is dropped by the train-only `tests/fixtures/crop4/label_overrides.json` (frozen label and click files unchanged); #5 protocol: musts only for discrete things (statue = figure + plinth), one click per must subject, no scene-region musts; a segmenter is a later, separate task. Harness v3 unchanged (sha `d1e88ac4...`, asserted by `scripts/eval_crop_train.py`).
+
+**Recording note on held-out #4.** `crop4_heldout_result.json` (unchanged, it stays the record) overcounts object_09 by **3 silent pairs**: `point_clicks.json` has one click per image and `score_crop_heldout4.py` swapped it into every `point_subject` call, so object_09's second must (the plate under the sign) was replaced by a second click on the triangle. Applying the click only to the must box that contains it (`--click-map subject`) gives 0 silent for object_09 (16:9 becomes infeasible and flagged). `--click-map legacy` reproduces the recorded numbers (fresh: 13 silent with symmetric_02's 3; 10 after the override).
+
+**What changed.**
+1. *Fresh == cached.* Two measurement defects: the float16 saliency of the cache vs float32 of a fresh detection, and (not in the plan) `preview_rgb` returning the uncompressed decode on its first call and the q88 JPEG read back later. Both fixed (`CROP_DET_VERSION` 4); the first suggest now equals every later one. The T30 baseline moved a little with this (tokens from the JPEG everywhere).
+2. *Attached detected object* (`Scene.attached`, warning only): a held / ridden COCO object (racket, bat, board, bicycle, horse, ...) touching a selected person / animal; a crop keeping < 90 % of it adds `subject_may_be_cut`. Clears action_01.
+3. *Attached part segments* (`patch_features.segments`, K = 8 k-means of the DINOv2 tokens + connected components, uint8 map in the cache; `Scene.aps`, warning only): a non-background segment lying under the box of a selected object / point subject (contact >= 70 % of the box width) is part of it; a crop leaving >= 8 patches of it outside adds `subject_may_be_cut`. Clears object_04 (plinth). Persons are excluded (cost, see below).
+4. *Fallback point boxes* use the dilated-halo rule (their 15 % box is no extent); refit `HALO_PERSON_MIN_OUT` 24, `HALO_OTHER_MIN_OUT` 16, `CROWD_HALO_MIN_FRAC` 0.12. Clears symmetric_07.
+Fit: `scripts/dump_crop_pairs.py` -> `scripts/fit_crop_t31.py` (joint search over the T30 family, attached and APS parameters; the warnings never change the picked crop). No candidate order changes (tests), no new weights, re-ranker unchanged.
+
+**Results** (`--click-map subject`, fresh == cached):
+
+| metric | all 130 | old 88 | crop4 (42) | target (plan D) |
+|---|---|---|---|---|
+| silent pairs, in-sample (all cut pairs) | 1 / 442 | 0 | 1 (object_03 16:9) | 0: NOT MET |
+| silent pairs, leave-one-image-out | 5 (group_02 1:1, object_03 16:9, symmetric_04, portrait_09 x2) | n/a | n/a | 0: NOT MET |
+| containment | 0.998 | 1.000 | 0.996 | >= 0.99 |
+| no_cut_without_warning | 0.998 | 1.000 | 0.992 | 1.000: NOT MET |
+| faces cut | 0 | 0 | 0 | 0 |
+| stranger cut rate | 6.8 % | 8.1 % | 0.0 % | <= 10 % (old 88 <= 7.4 %: NOT MET) |
+| best-of-3 | 66.4 % | 73.1 % | 56.0 % | old >= 73.1 PASS; crop4 aim 65 %: NOT MET |
+| point_contains_rate | 100 % | 100 % | 100 % | >= 97 / 95 |
+| false-alarm rate | 39.3 % | 39.7 % | 38.5 % | <= 42 / <= 41 |
+| crop suggest warm p95 | 28 ms | | | <= 40 ms |
+
+Per set (silent / FA %): crop 0 / 33.3, crop_h 0 / 61.5, crop2 0 / 41.3, crop3 0 / 30.8, crop4 1 / 38.5. Legacy click map on crop4 (fresh): 0 silent, FA 38.5 %. False alarms of the final point by rule family: halo / peak / enclosing / crowd 232, attached object 0 extra, APS 3 extra (crop2 object_03 4:5, 2:3, 9:16).
+
+**Pareto (joint search, silent -> lowest FA):** 0 -> 43.1 % (above the 42 % cap), 1 -> 39.3-40.5 %, 2 -> 37-38 %, 3 -> 36 %, 4 -> 35 %, 5 -> 33-34 %. Zero silent and the cap are not reachable together with these rule families; the shipped point is the best within the cap. The one remaining pair, object_03 16:9, is a statue detected as `person`; attaching segments to persons would clear it but costs about 7 points of false alarms (45.5 % in-sample). Leave-one-out silent pairs come from rules resting on single images (the one racket, the one plinth) and group-scene thresholds. Step 7 (ridge re-ranker refit with the crop4 references) was not done.
+
+**Budgets** (`benchmark.py --crop`, machine loaded: load average 47-155 during the run): suggest warm p50 / p95 23 / 28 ms, `crop detect` 4.1 img/s (under load; the k-means adds ~1 ms per image), RSS +273 MB first cycle / +328 MB worst, whole-process peak 1687 MB.
+
+**Next:** held-out #5 by a NEW independent labeller under the protocol above (one click per must subject, no scene-region musts), scored once with an updated scorer (per-subject click map, fresh == cached), then independent review #14.

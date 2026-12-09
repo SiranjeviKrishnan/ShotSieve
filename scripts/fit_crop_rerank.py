@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import json
 import sys
 from pathlib import Path
 
@@ -40,22 +39,7 @@ N_BASE = rr.N_TERMS + rr.N_GEOM
 
 def make_env(sets: list[str]):
     folder, labels, _ = et.build(ROOT / "data" / "tmp" / "crop_train_env", sets)
-    clicks = json.loads((et.FIX / "crop3" / "point_clicks.json").read_text())
-    real_point = pcrop.point_subject
-    memo: dict = {}
-
-    def point_subject(fo, cache, fid, path, px, py, settings):
-        n = Path(path).name
-        k = (n, round(px, 5), round(py, 5))
-        if k not in memo:
-            if n.startswith("crop3__") and n[7:] in clicks:
-                w, h = labels[n]["w"], labels[n]["h"]
-                cx, cy = clicks[n[7:]]["point_px"]
-                px, py = cx / w, cy / h
-            memo[k] = real_point(fo, cache, fid, path, px, py, settings)
-        return memo[k]
-
-    pcrop.point_subject = point_subject
+    et.install_clicks(labels, "subject")
     return ce.Env(folder, sorted(labels), Settings()), labels
 
 
@@ -220,7 +204,7 @@ def main() -> None:
     ap.add_argument("--lam", type=float, default=0.01)
     ap.add_argument("--alpha", type=float, default=0.7)
     ap.add_argument("--variant", default="full", choices=["full", "base"])
-    ap.add_argument("--sets", default="crop,crop_h,crop2,crop3")
+    ap.add_argument("--sets", default=et.ALL_SETS)
     a = ap.parse_args()
     env, labels = make_env(a.sets.split(","))
     names = sorted(labels)

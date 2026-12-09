@@ -310,3 +310,55 @@ def test_a_missing_preview_source_and_video_items_are_refused(folder, models_rea
         pcrop.detect_subjects(folder, c, 1, str(folder / "clip.mp4") + "#t=1.000")
     assert e.value.status == 422
     c.close()
+
+
+@pytest.mark.models
+def test_fresh_detection_equals_the_cached_one(folder, models_ready):
+    """T31 step 2: the first suggest (fresh detection) must equal every later one (cache: float16
+    saliency, 5-decimal boxes)."""
+    from shotsieve.pipeline import crop_geom as g
+
+    shutil.copy(FIX / "crop4" / "real" / "object_03.jpg", folder / "o.jpg")
+    c, ids = _cache_with(folder, ["o.jpg"])
+    p = str(folder / "o.jpg")
+    se = Settings()
+    fresh = pcrop.detect_subjects(folder, c, ids[p], p, se)
+    pt_fresh = pcrop.point_subject(folder, c, ids[p], p, 0.5, 0.5, se)  # served from the cache
+    cached = pcrop.detect_subjects(folder, c, ids[p], p, se)
+    assert fresh.subjects == cached.subjects
+    assert np.array_equal(fresh.saliency, cached.saliency)
+    assert fresh.segments is not None and np.array_equal(fresh.segments, cached.segments)
+    assert (fresh.peak, fresh.horizon, fresh.symmetry) == (cached.peak, cached.horizon, cached.symmetry)
+    # a brand-new cache: the point region of a fresh detection equals the cached one
+    f2 = folder.parent / "shoot2"
+    f2.mkdir()
+    shutil.copy(folder / "o.jpg", f2 / "o.jpg")
+    c2, ids2 = _cache_with(f2, ["o.jpg"])
+    p2 = str(f2 / "o.jpg")
+    pt_first = pcrop.point_subject(f2, c2, ids2[p2], p2, 0.5, 0.5, se)  # detects fresh inside
+    assert (pt_first.box, pt_first.ext, pt_first.halo) == (pt_fresh.box, pt_fresh.ext, pt_fresh.halo)
+    assert (pt_first.box, pt_first.halo) == (
+        pcrop.point_subject(f2, c2, ids2[p2], p2, 0.5, 0.5, se).box,
+        pcrop.point_subject(f2, c2, ids2[p2], p2, 0.5, 0.5, se).halo,
+    )
+    for ratio in ("1:1", "16:9"):
+        r = g.parse_ratio(ratio)
+        a = pcrop.run_suggest(fresh, [], r, 3, se, extra=[pt_first])
+        b = pcrop.run_suggest(cached, [], r, 3, se, extra=[pt_fresh])
+        assert [(x.rect.as_tuple(), x.warnings) for x in a.candidates] == [
+            (x.rect.as_tuple(), x.warnings) for x in b.candidates
+        ]
+    c.close()
+    c2.close()
+
+
+def test_the_first_preview_equals_every_later_one(folder):
+    """T31 step 2: the first call used to return the un-compressed decode, later calls the q88 JPEG
+    read back, so tokens (and everything downstream) differed between a fresh and a cached run."""
+    shutil.copy(FIX / "crop4" / "real" / "object_03.jpg", folder / "o.jpg")
+    c, ids = _cache_with(folder, ["o.jpg"])
+    p = str(folder / "o.jpg")
+    first = pcrop.preview_rgb(folder, ids[p], p)
+    again = pcrop.preview_rgb(folder, ids[p], p)
+    assert np.array_equal(first, again)
+    c.close()

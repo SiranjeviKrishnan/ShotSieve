@@ -99,7 +99,7 @@ ENCLOSE_AREA = 1.2  # the enclosing detection is at least this much bigger
 ENCLOSE_PAD = 0.04  # grow the enclosing detection by this share of its size before testing a cut
 ENCLOSE_COUNT = 1.0  # a cut person that ENCLOSES a selected subject counts as this many strangers
 CROWD_HALO_MIN_OUT = 1  # `HALO_MIN_OUT` in a crowd
-CROWD_HALO_MIN_FRAC = 0.2  # `HALO_MIN_FRAC` in a crowd
+CROWD_HALO_MIN_FRAC = 0.12  # `HALO_MIN_FRAC` in a crowd (T31 refit: 0.2 -> 0.12)
 PEAK_CUT_MIN = 0.15  # saliency peak holding a selected subject: flag when more is cut
 # T30 flag rules (scripts/fit_crop_flags.py; fitted on train, zero silent cuts in-sample): the
 # `subject_may_be_cut` warning needs the crop edge to cut a real run of the subject's halo, not just
@@ -108,11 +108,42 @@ PEAK_CUT_MIN = 0.15  # saliency peak holding a selected subject: flag when more 
 # box >= max(8, 3 %). Crowds keep the T29 rule (1 patch, 20 %). The peak flag is off when only
 # persons are selected (a person box is the subject); an enclosing detection counts as cut when
 # less than 90 % of it is inside (it is still penalised from 98 %).
-HALO_PERSON_MIN_OUT = 16
-HALO_OTHER_MIN_OUT = 8
+HALO_PERSON_MIN_OUT = 24  # T31 refit (T30: 16)
+HALO_OTHER_MIN_OUT = 16  # T31 refit (T30: 8)
 HALO_OTHER_NEAR = 4
 PEAK_CUT_MIN_PERSON = 2.0  # > 1: never
 ENC_FLAG_HI = 0.90
+# T31 step 4 (warning only): an unselected object / animal detection ATTACHED to a selected person/
+# animal (a held racket, a ridden horse): boxes overlap by >= ATTACH_MIN of the object, or the gap
+# is <= ATTACH_GAP (one DINOv2 patch); a crop that keeps less than ATTACH_IN of it (grown by
+# ENCLOSE_PAD) adds `subject_may_be_cut`. Fitted on train (scripts/fit_crop_t31.py).
+ATTACH_ON = True
+ATTACH_MIN = 0.05
+ATTACH_GAP = 0.0
+ATTACH_IN = 0.90
+ATTACH_LOW = 0.02
+ATTACH_HELD = frozenset({
+    "tennis_racket", "baseball_bat", "baseball_glove", "sports_ball", "frisbee", "skis",
+    "snowboard", "skateboard", "surfboard", "kite", "umbrella", "bicycle", "motorcycle", "horse",
+})  # fmt: skip
+ATTACH_LABELS: frozenset[str] | None = ATTACH_HELD  # None = every COCO object
+# T31 step 5 (warning only): attached part segments (a statue's plinth): the DINOv2 token
+# segment map (`patch_features.segments`); a non-background segment that touches the selected
+# object / point box (<= APS_GAP patches, >= APS_CONTACT patches) and is not mostly inside it
+# (APS_OWN) or inside another unselected detection is part of the subject; a crop leaving
+# >= max(APS_MIN_OUT, APS_MIN_FRAC of it) patches of it outside adds `subject_may_be_cut`.
+APS_ON = True
+APS_BG_AREA = 0.30  # a segment over this share of the frame is background
+APS_BG_SIDES = 3  # ... or touching this many frame sides
+APS_GAP = 1
+APS_CONTACT = 2
+APS_OWN = 0.5
+APS_MIN_OUT = 8
+APS_MIN_FRAC = 0.05
+APS_PERSONS = False  # also for selected persons (statues are detected as persons)
+APS_ANIMALS = False
+APS_USE_EXT = False  # the grown extent instead of the detected box
+APS_BELOW = 0.7  # contact along the BOTTOM of the box: >= this share of the box width (0 = any)
 COMP_MODE = "iou"  # how the alternatives are chosen: iou | type | size | both
 COMP_GAP = 0.15  # an alternative must score within this of the top-1
 COMP_IOU = 0.90  # ... and may overlap the picks up to this much (type / size modes)
@@ -296,6 +327,7 @@ class Scene:
     horizon_pref: float | None = None  # 1/3 or 2/3: where the horizon should sit (texture)
     ztokens: np.ndarray | None = None  # (gh, gw, 16) projected DINOv2 tokens (T30 re-ranker)
     adapter: object | None = None  # personal crop adapter (T30), see pipeline/crop_personal.py
+    segments: np.ndarray | None = None  # (gh, gw) uint8 token segment map (T31)
 
     def __post_init__(self) -> None:
         self.cores = cores(self.selected, self.everything)
@@ -339,6 +371,8 @@ class Scene:
                 if inside >= ENCLOSE_INSIDE and st.area >= ENCLOSE_AREA * sel.area:
                     self.enclosing.append(st)
                     break
+        self.attached = self._find_attached(sel_sids)
+        self.aps = self._find_aps(sel_sids)
         self.peak_has_sel = False
         if self.peak is not None:
             for sel in self.selected:
@@ -375,7 +409,7 @@ class Scene:
         ]  # fmt: skip
         self.halos: list[tuple[np.ndarray, int]] = []
         self._halo_sums: list[tuple[np.ndarray, np.ndarray]] = []
-        self._halo_rule: list[tuple[bool, np.ndarray]] = []  # (person, mask near the box)
+        self._halo_rule: list[tuple[bool, np.ndarray, bool]] = []  # (person, near, fallback)
         from shotsieve.models.patch_features import _patch_mask, unpack_mask
 
         for s in self.selected:
@@ -386,7 +420,8 @@ class Scene:
                 near = _patch_mask(s.box, *m.shape)
                 for _ in range(HALO_OTHER_NEAR):
                     near = _dilate(near)
-                self._halo_rule.append((s.kind == "person", near))
+                # T31: a fallback point box is no extent, so `near` is moot: dilated halo rule
+                self._halo_rule.append((s.kind == "person", near, s.source == "fallback"))
         self.lead = None
         if len(self.selected) == 1 and self.selected[0].kind == "face":
             self.lead = self.selected[0]
@@ -444,6 +479,118 @@ class Scene:
             tot += math.sqrt(a) * iw * ih / a
         return tot
 
+    def _find_attached(self, sel_sids: set[str]) -> list[Subject]:
+        parents = [s for s in self.selected if s.kind in ("person", "animal")]
+        out: list[Subject] = []
+        if not ATTACH_ON or not parents:
+            return out
+        for st in self.everything:
+            if st.kind not in ("object", "animal") or st.sid in sel_sids or st.area <= 0:
+                continue
+            if ATTACH_LABELS is not None and st.label not in ATTACH_LABELS:
+                continue
+            if any(st.box == sel.box for sel in self.selected):
+                continue
+            b, area = st.box, st.area
+
+            def inter(q, b=b, area=area) -> float:
+                iw = min(b[2], q[2]) - max(b[0], q[0])
+                ih = min(b[3], q[3]) - max(b[1], q[1])
+                return max(iw, 0.0) * max(ih, 0.0) / max(area, 1e-12)
+
+            if any(inter(sel.box) >= ENCLOSE_INSIDE for sel in self.selected):
+                continue  # mostly inside a selected box: the selection already holds it
+            for par in parents:
+                q = par.box
+                gap = max(b[0] - q[2], q[0] - b[2], b[1] - q[3], q[1] - b[3], 0.0)
+                if inter(q) >= ATTACH_MIN or gap <= ATTACH_GAP:
+                    out.append(st)
+                    break
+        return out
+
+    def _find_aps(self, sel_sids: set[str]) -> list[np.ndarray]:
+        """Boolean patch masks of the segments attached to a selected object / point subject."""
+        seg = self.segments
+        out: list[np.ndarray] = []
+        if not APS_ON or seg is None or not np.size(seg):
+            return out
+        kinds = {"object", "point"}
+        if APS_ANIMALS:
+            kinds.add("animal")
+        if APS_PERSONS:
+            kinds.add("person")
+        subs = [
+            s for s in self.selected
+            if s.kind in kinds and not (s.kind == "person" and s.select_mode == "face")
+        ]  # fmt: skip
+        if not subs:
+            return out
+        from shotsieve.models.patch_features import _patch_mask
+
+        gh, gw = seg.shape
+        others = [
+            _patch_mask(o.box, gh, gw)
+            for o in self.everything
+            if o.kind in ("person", "animal", "object") and o.sid not in sel_sids
+        ]
+        ids = [i for i in np.unique(seg) if i]
+        info = {}
+        for i in ids:
+            m = seg == i
+            sides = int(m[0].any()) + int(m[-1].any()) + int(m[:, 0].any()) + int(m[:, -1].any())
+            if sides >= APS_BG_SIDES or m.mean() > APS_BG_AREA:
+                continue  # sky, water, ground
+            if any((m & o).sum() >= 0.8 * m.sum() for o in others):
+                continue  # belongs to another detection
+            info[i] = m
+        for s in subs:
+            region = _patch_mask(s.box, gh, gw)
+            if APS_USE_EXT and s.ext:
+                region = region | _patch_mask(s.ext, gh, gw)
+            near = region
+            for _ in range(APS_GAP):
+                near = _dilate(near)
+            box_m = _patch_mask(s.box, gh, gw)
+            cols = np.nonzero(box_m.any(0))[0]
+            rows_ = np.nonzero(box_m.any(1))[0]
+            lo = int(rows_.max()) + 1
+            hi = min(gh, lo + APS_GAP)
+            for m in info.values():
+                if (m & region).sum() >= APS_OWN * m.sum():
+                    continue  # the subject's own segment
+                if APS_BELOW > 0:  # the segment lies under the box (a plinth)
+                    below = int(m[lo:hi, cols.min() : cols.max() + 1].sum()) if lo < gh else 0
+                    touch = below >= max(APS_CONTACT, APS_BELOW * len(cols))
+                else:
+                    touch = int((m & near).sum()) >= APS_CONTACT
+                if touch and not any((m == a).all() for a in out):
+                    out.append(m)
+        return out
+
+    def aps_cut(self, x0: float, y0: float, x1: float, y1: float) -> bool:
+        """A crop leaves a real run of an attached part segment outside (T31 step 5)."""
+        for m in self.aps:
+            gh, gw = m.shape
+            ys = (np.arange(gh) + 0.5) / gh
+            xs = (np.arange(gw) + 0.5) / gw
+            inside = ((ys >= y0) & (ys <= y1))[:, None] & ((xs >= x0) & (xs <= x1))[None, :]
+            n = int(m.sum())
+            out = int((m & ~inside).sum())
+            if out >= max(APS_MIN_OUT, APS_MIN_FRAC * n) and (m & inside).any():
+                return True
+        return False
+
+    def attached_cut(self, x0: float, y0: float, x1: float, y1: float) -> bool:
+        """A crop keeps less than `ATTACH_IN` of an attached object (T31 step 4)."""
+        for st in self.attached:
+            b = grown(st.box, ENCLOSE_PAD)
+            iw = min(x1, b[2]) - max(x0, b[0])
+            ih = min(y1, b[3]) - max(y0, b[1])
+            f = max(iw, 0.0) * max(ih, 0.0) / max((b[2] - b[0]) * (b[3] - b[1]), 1e-12)
+            if ATTACH_LOW < f < ATTACH_IN:
+                return True
+        return False
+
     def halo_cut(self, x0: float, y0: float, x1: float, y1: float) -> bool:
         """A crop edge cuts a real run of a selected subject's halo (the patches that look like
         the subject), T30: it must INTERSECT the halo, not just come near it. The halo is known to
@@ -452,7 +599,7 @@ class Scene:
         patches outside the crop within `HALO_OTHER_NEAR` patches of the detected box
         (>= `HALO_OTHER_MIN_OUT`), both also >= 3 % of the halo. A crowd keeps the T29 rule (one
         patch, 20 %). The frame edge is never a cut (the dilation is clipped to the frame)."""
-        for (m, n), (person, near) in zip(self.halos, self._halo_rule, strict=True):
+        for (m, n), (person, near, fallback) in zip(self.halos, self._halo_rule, strict=True):
             gh, gw = m.shape
             ys = (np.arange(gh) + 0.5) / gh
             xs = (np.arange(gw) + 0.5) / gw
@@ -465,6 +612,9 @@ class Scene:
             elif person:
                 out = int((_dilate(m) & ~inside).sum())
                 need = max(HALO_PERSON_MIN_OUT, HALO_MIN_FRAC * n)
+            elif fallback:
+                out = int((_dilate(m) & ~inside).sum())
+                need = max(HALO_OTHER_MIN_OUT, HALO_MIN_FRAC * n)
             else:
                 out = int((m & near & ~inside).sum())
                 need = max(HALO_OTHER_MIN_OUT, HALO_MIN_FRAC * n)
@@ -957,6 +1107,8 @@ def _finish(
     cut = scene.halo_cut(snapped.x0, snapped.y0, snapped.x1, snapped.y1)
     cut = cut or scene.peak_cut(snapped.x0, snapped.y0, snapped.x1, snapped.y1)
     cut = cut or terms.get("ecut_flag", 0.0) > 0  # a detection enclosing the selection is cut
+    cut = cut or scene.attached_cut(snapped.x0, snapped.y0, snapped.x1, snapped.y1)
+    cut = cut or scene.aps_cut(snapped.x0, snapped.y0, snapped.x1, snapped.y1)
     if cut and "subject_may_be_cut" not in warns:
         warns.append("subject_may_be_cut")
     if scene.strangers and terms["strangers"] < 1.0:

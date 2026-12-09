@@ -21,9 +21,11 @@ import numpy as np
 
 CUR = dict(
     t_p=1, t_o=1, m_p="dil", m_o="dil", peak_p=0.15, peak_o=0.15, inf_box=None, enc_hi=0.98,
+    m_fb=None,
 )  # T29 rule (the baseline)  # fmt: skip
 SHIPPED = dict(
     t_p=16, t_o=8, m_p="dil", m_o="near4", peak_p=2.0, peak_o=0.15, inf_box=None, enc_hi=0.9,
+    m_fb=None,
 )  # fmt: skip
 
 
@@ -39,9 +41,11 @@ def flag(r: dict, p: dict) -> bool:
             continue
         person = h["kind"] == "person"
         if crowd:  # T29 crowd rule, unchanged
-            v, need = h["out_dil"], max(1, 0.2 * h["n"])
+            v, need = h["out_dil"], max(1, p.get("crowd_f", 0.2) * h["n"])
         else:
             m = p["m_p" if person else "m_o"]
+            if h["source"] == "fallback" and p.get("m_fb"):
+                m = p["m_fb"]  # T31: a fallback box is not an extent: `near` is meaningless
             t = p["t_p" if person else "t_o"]
             v = {"dil": h["out_dil"], "near4": h["near"]["4"], "raw": h["out_raw"]}[m]
             need = max(t, 0.03 * h["n"])
@@ -55,12 +59,25 @@ def flag(r: dict, p: dict) -> bool:
     return any(0.02 < e["f"] < p["enc_hi"] for e in i["enc"])
 
 
-def family() -> list[dict]:
+def family2() -> list[dict]:
+    """T31 family: finer person / object thresholds, the crowd fraction, the fallback rule."""
     return [
-        dict(t_p=a, t_o=b, m_p=c, m_o=d, peak_p=e, peak_o=f, inf_box=g, enc_hi=h)
-        for a, b, c, d, e, f, g, h in itertools.product(
+        dict(t_p=a, t_o=b, m_p="dil", m_o=d, peak_p=2.0, peak_o=f, inf_box=None, enc_hi=h, m_fb=i,
+             crowd_f=j)
+        for a, b, d, f, h, i, j in itertools.product(
+            [8, 12, 16, 24], [4, 8, 12, 16], ["dil", "near4"], [0.15, 0.3], [0.98, 0.9],
+            [None, "dil", "raw"], [0.2, 0.12, 0.08],
+        )
+    ]  # fmt: skip
+
+
+def family(fallback: bool = False) -> list[dict]:
+    return [
+        dict(t_p=a, t_o=b, m_p=c, m_o=d, peak_p=e, peak_o=f, inf_box=g, enc_hi=h, m_fb=i)
+        for a, b, c, d, e, f, g, h, i in itertools.product(
             [1, 2, 4, 8, 16], [1, 2, 4, 8, 16], ["dil", "near4"], ["dil", "near4"],
             [0.15, 0.3, 2.0], [0.15, 0.3, 2.0], [None, 0.999], [0.98, 0.9],
+            [None, "dil", "raw"] if fallback else [None],
         )
     ]  # fmt: skip
 

@@ -34,7 +34,9 @@ from shotsieve.pipeline.thumbs import thumb_path, write_thumb
 
 log = get_logger("crop")
 
-CROP_DET_VERSION = "3"  # 2: subject extension + halo (Review #12 B1); 3: T29 symmetry, horizon side
+# 2: subject extension + halo (Review #12 B1); 3: T29 symmetry, horizon side; 4: T31 token
+# segment map, fresh == cached (float16 saliency, rounded boxes, JPEG preview)
+CROP_DET_VERSION = "4"
 PREVIEW_EDGE = 1600
 FACE_SCORE = 0.6
 OBJ_SCORE = 0.45
@@ -171,7 +173,7 @@ def preview_rgb(folder: str | Path, image_id: int, master: str) -> np.ndarray:
         except (PreviewError, OSError, ValueError) as exc:
             raise CropError(f"cannot decode image: {exc}", 422) from exc
         write_thumb(rgb, dest, PREVIEW_EDGE, 88)
-        return rgb
+        # fall through: return the JPEG as stored, so the first call equals every later one (T31)
     bgr = cv2.imread(str(dest), cv2.IMREAD_COLOR | cv2.IMREAD_IGNORE_ORIENTATION)
     if bgr is None:
         raise CropError("cannot decode the cached preview", 422)
@@ -196,6 +198,7 @@ class SubjectSet:
     symmetry: tuple[float, float] | None = None  # (mirror similarity, axis x)
     horizon_pref: float | None = None  # 1/3 or 2/3: from the sky / ground texture
     ztokens: np.ndarray | None = None  # (gh, gw, 16) projected tokens for the re-ranker (T30)
+    segments: np.ndarray | None = None  # (gh, gw) uint8 token segment map (T31)
 
     def by_sid(self) -> dict[str, Subject]:
         return {s.sid: s for s in self.subjects}
@@ -354,7 +357,8 @@ def _detect(
                 settings.crop_threads, settings.crop_idle_unload_s
             ).use() as ex:
                 tokens = ex.tokens(rgb)
-            sal = patch_features.saliency(tokens)
+            # the cache stores float16: round now, so a fresh detection equals every cached one
+            sal = patch_features.saliency(tokens).astype(np.float16).astype(np.float32)
             _extend_subjects(subjects, tokens, sal)
         except Exception as exc:  # noqa: BLE001
             log.warning("patch features failed: %s", exc)
@@ -449,6 +453,8 @@ def detect_subjects(
             tuple(d["symmetry"]) if d.get("symmetry") else None, d.get("horizon_pref"),
         )  # fmt: skip
         out.ztokens = _ztokens(folder, cache, image_id, path, fp, settings, None)
+        if d.get("segments"):
+            out.segments = patch_features.unpack_segments(d["segments"])
         return out
     rgb = preview_rgb(folder, image_id, path)
     fw, fh, o = read_image_facts(path)
@@ -457,6 +463,7 @@ def detect_subjects(
     peak = patch_features.peak_region(sal) if sal is not None else None
     sym = patch_features.symmetry(tokens) if tokens is not None else None
     hpref = horizon_side(rgb, horizon[0]) if horizon else None
+    segs = patch_features.segments(tokens) if tokens is not None else None
     if tokens is not None:
         _tokens.put(f"{path}|{fp}", tokens)
     data = {
@@ -464,13 +471,16 @@ def detect_subjects(
         "orientation": o, "horizon": list(horizon) if horizon else None,
         "peak": list(peak) if peak else None, "preview_wh": [rgb.shape[1], rgb.shape[0]],
         "symmetry": list(sym) if sym else None, "horizon_pref": hpref,
+        "segments": list(patch_features.pack_segments(segs)) if segs is not None else None,
     }  # fmt: skip
     cache.put_subjects(path, fp, dv, data, sal)
+    subjects = [_subject_from_json(d) for d in data["subjects"]]  # == what the cache returns
     out = SubjectSet(
         subjects, sal, detector, fw, fh, o, horizon, peak, (rgb.shape[1], rgb.shape[0]), dv,
         sym, hpref,
     )
     out.ztokens = _ztokens(folder, cache, image_id, path, fp, settings, tokens)
+    out.segments = segs
     return out
 
 
@@ -718,6 +728,7 @@ def run_suggest(
         sset.horizon_pref,
         ztokens=sset.ztokens,
         adapter=adapter,
+        segments=sset.segments,
     )
     return cs.suggest(scene, ratio, n, settings.crop_min_long_edge_px)
 

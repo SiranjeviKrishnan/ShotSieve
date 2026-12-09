@@ -132,6 +132,35 @@ def _kmeans(x: np.ndarray, k: int, iters: int = 12) -> np.ndarray:
     return c
 
 
+APS_K = 8  # T31 (fitted on train): clusters of the segment map (attached part segments)
+
+
+def segments(tokens: np.ndarray, k: int | None = None) -> np.ndarray:
+    """(gh, gw) uint8 segment map: seeded k-means of the patch tokens, then the 4-connected
+    components of every cluster (ids 1..254, the rest 255). Deterministic; ~1 ms."""
+    gh, gw, d = tokens.shape
+    x = np.ascontiguousarray(tokens.reshape(-1, d), dtype=np.float32)
+    cent = _kmeans(x, APS_K if k is None else k)
+    lab = np.argmax(x @ cent.T, axis=1).reshape(gh, gw)
+    out = np.zeros((gh, gw), np.uint8)
+    nxt = 1
+    for j in range(len(cent)):
+        n, cc = cv2.connectedComponents((lab == j).astype(np.uint8), connectivity=4)
+        for i in range(1, n):
+            out[cc == i] = min(nxt, 255)
+            nxt += 1
+    return out
+
+
+def pack_segments(seg: np.ndarray) -> tuple[int, int, str]:
+    return (seg.shape[0], seg.shape[1], np.ascontiguousarray(seg, np.uint8).tobytes().hex())
+
+
+def unpack_segments(packed) -> np.ndarray:
+    gh, gw, hx = packed
+    return np.frombuffer(bytes.fromhex(hx), np.uint8)[: gh * gw].reshape(gh, gw).copy()
+
+
 def saliency(tokens: np.ndarray) -> np.ndarray:
     """(gh, gw) float32 in [0, 1]: how unlike the border (background) each patch is."""
     gh, gw, _ = tokens.shape

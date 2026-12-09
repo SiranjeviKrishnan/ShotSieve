@@ -1,0 +1,4 @@
+{
+ "_note": "TRAIN-ONLY overrides (T31, user decision 1b). Applied by scripts/eval_crop_train.py to crop4 only; the frozen crop_labels.json / point_clicks.json are never edited. symmetric_02: the labelled 'subject' is a scene region (lake + mountains, 69 % of the frame), not a discrete object; its reference crops stay.",
+ "symmetric_02.jpg": {"subjects": []}
+}
