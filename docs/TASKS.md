@@ -491,3 +491,9 @@ Memory root cause: not the cull (936 MB). The SigLIP2 fp32 vision session (ORT C
 Agent rule: update this table + checkboxes when you finish; keep it short.
 
 - [x] **Held-out #5 (2026-12-10), scored once on T31 code (b2c7b6a):** 48 CC0 images, new independent labeller, #5 protocol; containment 98.1 % (PASS), **6 silent misses, no_cut_without_warning 88.2 %**, stranger 10.0 %, best-of-3 67.7 %, ref_gap +0.030, point_contains 98.8 %, false alarms 30.2 %, faces cut 0. STOP RULE hit; no code changed. **User decision 2026-12-10: crop stays Beta, #5 joins TRAIN, crop paused; next: quiet bench, then the Universal Embedder A/B.** docs/11_CROP.md section 19.
+
+## T32 — Universal Embedder (EmbeddingGemma 2) A/B vs SigLIP2 for search (planned 2026-12-10)
+- [x] Plan by the advisor: `docs/13_EMBEDDER_AB_PLAN.md`. EmbeddingGemma 2 (2026-10, Google AI Edge "Universal Embedder"): text + image in one 768-d space (a drop-in candidate for SigLIP2), 740M params, ONNX q8 ~545 MB, **Apache-2.0** (card also asks to follow the Gemma Prohibited Use Policy; ship licence + attribution). Shot-list thresholds are fitted on SigLIP2 scores (keep a SigLIP2 index or refit if it ever becomes default).
+- [x] Rough speed probe (loaded machine, load 31-49): q8 CPU 0.89 img/s at 70 image tokens, 0.25 at 280, vs SigLIP2 7.43 img/s; query 79 ms. Index target >= 5 img/s.
+- [ ] **Stage 1 (speed gate) on a QUIET machine.** User decision 2026-12-10: if it still misses >= 5 img/s, STOP and keep SigLIP2 (record why); if it passes, stage 2 = full labelled A/B (>= 400 CC0 photos, >= 80 queries, independent labeller, frozen, scored once; nDCG@10, recall@10, speed, RSS, size). SigLIP2 stays default until the A/B wins. Probes: `data/tmp/advisor_emb/` (weights in its `dl/`, not committed).
+- [ ] Benchmark re-measure on a quiet machine (`--n 300 --phase3 --phase4`): cull >= 23.7 img/s, crop detect >= 5 img/s.
